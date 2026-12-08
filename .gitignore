@@ -1,0 +1,12 @@
+.pio/
+.vscode/
+build/
+*.dll
+*.so
+*.dylib
+__pycache__/
+*.pyc
+.venv/
+ml/data/
+ml/cache/
+logs/
