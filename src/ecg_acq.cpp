@@ -87,6 +87,7 @@ void ecg_acq_init()
     pinMode(PIN_LO_PLUS, INPUT);
     pinMode(PIN_LO_MINUS, INPUT);
     analogReadResolution(12);
+    analogRead(PIN_ECG_OUT);                           // core 3.x: chân phải là kênh ADC trước khi đặt suy giảm
     analogSetPinAttenuation(PIN_ECG_OUT, ADC_11db);
     s_st.phase = ACQ_IDLE;
     if (!s_task)

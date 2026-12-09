@@ -8,6 +8,7 @@ void power_init()
 {
     pinMode(PIN_USB_DET, INPUT);
     pinMode(PIN_BUTTON, INPUT_PULLUP);
+    analogRead(PIN_BAT_ADC);                           // core 3.x: chân phải là kênh ADC trước khi đặt suy giảm
     analogSetPinAttenuation(PIN_BAT_ADC, ADC_11db);
 }
 
