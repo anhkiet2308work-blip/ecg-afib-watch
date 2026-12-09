@@ -46,6 +46,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'ota_download' => 'Đang tải bản $d: ${s['pct']}%',
       'ota_done' => 'Cập nhật xong $d – đồng hồ khởi động lại',
       'ota_error' => 'Lỗi cập nhật: $d',
+      'ppg' => 'Đang đo PPG: ${s['pct']}%',
+      'ppg_done' => 'Đo PPG xong: $d',
       _ => st.isEmpty ? '' : '$st $d',
     };
   }

@@ -262,10 +262,50 @@ static void tick_measure()
 }
 
 // ---------- PPG theo dõi ----------
+// Tiến độ đo PPG -> BLE (app hiện thanh tiến trình). Không ghi nhật ký mỗi giây.
+static void ppg_status(const char *stage, int pct, const char *detail)
+{
+#if FEATURE_BLE
+    char js[160];
+    snprintf(js, sizeof(js), "{\"fw\":\"%s\",\"wifi\":%d,\"stage\":\"%s\",\"pct\":%d,\"detail\":\"%s\"}",
+             FW_VERSION, net_wifi_configured(), stage, pct, detail);
+    ble_status(js);
+#else
+    (void)stage; (void)pct; (void)detail;
+#endif
+}
+
+// Gọi mỗi mẫu PPG (25 mẫu/s) khi người dùng chủ động đo: mỗi giây cập nhật đếm ngược.
+static int g_ppg_cb_n = 0;
+static void ppg_progress_cb(uint32_t ir)
+{
+    int n = ++g_ppg_cb_n;
+    if (n % PPG_SPS != 0) return;
+    int done_s = n / PPG_SPS;
+    int left = PPG_MEASURE_S - done_s; if (left < 0) left = 0;
+    int pct = done_s * 100 / PPG_MEASURE_S; if (pct > 100) pct = 100;
+    bool finger = ir > PPG_FINGER_IR;
+    if (g_ui_ok) ui_ppg_measure(left, pct, finger);
+    char d[24]; snprintf(d, sizeof(d), "%d%s", left, finger ? "" : " notouch");
+    ppg_status("ppg", pct, d);
+}
+
 static void run_ppg_check(bool interactive)
 {
-    if (interactive) { screen(true); if (g_ui_ok) ui_message("Đo PPG 30 s", "Giữ yên tay"); }
-    PpgResult r = ppg_measure(PPG_MEASURE_S);
+    if (interactive) {
+        screen(true);
+        if (g_ui_ok) ui_ppg_measure(PPG_MEASURE_S, 0, true);
+        char d[8]; snprintf(d, sizeof(d), "%d", PPG_MEASURE_S);
+        ppg_status("ppg", 0, d);
+        g_ppg_cb_n = 0;
+    }
+    PpgResult r = ppg_measure(PPG_MEASURE_S, interactive ? ppg_progress_cb : nullptr);
+    if (interactive) {
+        char d[24];
+        if (r.ok) snprintf(d, sizeof(d), "%.0f bpm", r.hr_bpm);
+        else snprintf(d, sizeof(d), "%s", r.finger ? "khong do duoc" : "khong thay tay");
+        ppg_status("ppg_done", 100, d);
+    }
     Serial.printf("{\"type\":\"ppg\",\"ok\":%d,\"finger\":%d,\"beats\":%d,\"hr\":%.1f,\"cv\":%.3f}\n",
                   r.ok, r.finger, r.n_beats, r.hr_bpm, r.ibi_cv);
     bool abnormal = r.ok && wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats);

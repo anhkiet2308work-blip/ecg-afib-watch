@@ -13,3 +13,4 @@ void ui_ppg_alert(float hr_bpm);
 void ui_progress(const char *title, int pct);
 void ui_set_sim(bool on);                      // bật nhãn "GIA LAP" trên màn đo + kết quả
 void ui_portal(const char *ssid, const char *pass);
+void ui_ppg_measure(int secs_left, int pct, bool finger);   // đếm ngược khi đo PPG

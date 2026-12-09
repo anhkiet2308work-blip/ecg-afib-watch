@@ -123,6 +123,24 @@ void ui_result(int label, float hr, float p_af)
     u8g2.sendBuffer();
 }
 
+void ui_ppg_measure(int secs_left, int pct, bool finger)
+{
+    u8g2.clearBuffer();
+    u8g2.setFont(FONT_VI);
+    center_utf8(14, "Đo nhịp tim PPG");
+    char b[8]; snprintf(b, sizeof(b), "%d", secs_left);
+    u8g2.setFont(FONT_BIG);
+    int w = u8g2.getStrWidth(b);
+    u8g2.drawStr((128 - w) / 2, 44, b);
+    u8g2.drawFrame(14, 48, 100, 5);
+    u8g2.drawBox(14, 48, pct > 100 ? 100 : (pct < 0 ? 0 : pct), 5);
+    u8g2.setFont(FONT_SMALL);
+    const char *hint = finger ? "Giu yen tay" : "Chua thay tay - deo sat";
+    w = u8g2.getStrWidth(hint);
+    u8g2.drawStr((128 - w) / 2, 63, hint);
+    u8g2.sendBuffer();
+}
+
 void ui_portal(const char *ssid, const char *pass)
 {
     u8g2.clearBuffer();

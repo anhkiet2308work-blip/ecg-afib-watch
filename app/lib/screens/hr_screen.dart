@@ -18,6 +18,12 @@ class HrScreen extends StatelessWidget {
         final pts = h.ppg.where((p) => p.ok && p.hr > 0).toList();
         final recent = pts.length > 144 ? pts.sublist(pts.length - 144) : pts;
         final alerts = h.ppg.where((p) => p.alert).toList().reversed.toList();
+        final stage = w.status['stage']?.toString() ?? '';
+        final detail = w.status['detail']?.toString() ?? '';
+        final ppgPct = ((w.status['pct'] as num?) ?? 0).toDouble().clamp(0, 100) / 100;
+        final ppgRunning = w.connected && stage == 'ppg';
+        final ppgLeft = int.tryParse(detail.split(' ').first);
+        final noTouch = detail.contains('notouch');
         return ListView(padding: const EdgeInsets.all(16), children: [
           Card(
             child: Padding(
@@ -32,24 +38,42 @@ class HrScreen extends StatelessWidget {
                   ]),
                 ),
                 FilledButton.tonal(
-                  onPressed: w.connected
+                  onPressed: w.connected && !ppgRunning
                       ? () async {
                           try {
                             await w.ppgNow();
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context)
-                                  .showSnackBar(const SnackBar(content: Text('Đồng hồ đang đo PPG 30 s – giữ yên tay')));
-                            }
                           } catch (e) {
                             if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
                           }
                         }
                       : null,
-                  child: const Text('Đo PPG ngay'),
+                  child: Text(ppgRunning ? 'Đang đo...' : 'Đo PPG ngay'),
                 ),
               ]),
             ),
           ),
+          if (ppgRunning)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(ppgLeft != null ? 'Đang đo PPG… còn $ppgLeft s' : 'Đang đo PPG…',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(value: ppgPct, minHeight: 8),
+                  const SizedBox(height: 8),
+                  Text(noTouch ? 'Chưa thấy tay – đeo đồng hồ sát cổ tay' : 'Giữ yên tay, đừng nói chuyện',
+                      style: TextStyle(fontSize: 12, color: noTouch ? Colors.orange : null)),
+                ]),
+              ),
+            ),
+          if (w.connected && stage == 'ppg_done')
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.check_circle_outline),
+                title: Text('Kết quả PPG: ${detail == 'khong thay tay' ? 'không thấy tay' : detail == 'khong do duoc' ? 'không đo được' : detail}'),
+              ),
+            ),
           const SizedBox(height: 12),
           Row(children: [
             Text('Theo dõi nền (${recent.length} lần gần nhất)', style: Theme.of(context).textTheme.titleMedium),
