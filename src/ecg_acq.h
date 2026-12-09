@@ -14,6 +14,9 @@ struct EcgAcqStatus {
     uint32_t lead_off_run_ms;// thời gian hở điện cực liên tục hiện tại
     float    fs_measured;    // tần số lấy mẫu đo được
     bool     lead_off_now;
+    uint32_t lo_plus, lo_minus;   // số mẫu LO+ / LO− = 1 trong pha ghi (chẩn đoán điện cực)
+    uint32_t settle_wait_ms;      // đã chờ bao lâu trong pha ổn định (chờ ngón tay)
+    uint32_t settle_left_ms;      // còn bao lâu nữa (chỉ giảm khi đang tiếp xúc)
 };
 
 void  ecg_acq_init();

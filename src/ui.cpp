@@ -46,7 +46,7 @@ void ui_idle(const char *time_str, int bat_pct, bool charging, bool ble)
     u8g2.clearBuffer();
     battery_icon(104, 0, bat_pct, charging);
     u8g2.setFont(FONT_SMALL);
-    char b[8]; snprintf(b, sizeof(b), "%d%%", bat_pct);
+    char b[12]; snprintf(b, sizeof(b), "%d%%", bat_pct);
     u8g2.drawStr(76, 8, b);
     if (ble) u8g2.drawStr(0, 8, "BLE");
     if (time_str) {

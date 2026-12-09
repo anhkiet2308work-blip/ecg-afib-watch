@@ -18,6 +18,8 @@ static volatile EcgAcqStatus s_st;
 static volatile bool s_run = false;
 static uint32_t s_settle_left = 0;
 static uint32_t s_t_first = 0, s_t_last = 0;
+static uint32_t s_lo_run = 0;                 // số mẫu hở điện cực liên tục
+static uint32_t s_settle_full = 0, s_settle_samples = 0;
 // Giả lập: phát lại bản ghi có sẵn thay cho ADC (cùng nhịp timer 300 Hz)
 static const int16_t *s_sim = nullptr;
 static uint32_t s_sim_n = 0, s_sim_i = 0;
@@ -60,10 +62,13 @@ static void sample_task(void *)
             uint32_t acc = 0;
             for (int i = 0; i < ECG_OVERSAMPLE; i++) acc += analogReadMilliVolts(PIN_ECG_OUT);
             mv = (float)acc / ECG_OVERSAMPLE;
-            lo = ecg_lead_off();
+            bool lp = digitalRead(PIN_LO_PLUS) == HIGH, lm = digitalRead(PIN_LO_MINUS) == HIGH;
+            lo = lp || lm;
+            if (s_st.phase == ACQ_RECORD) { if (lp) s_st.lo_plus++; if (lm) s_st.lo_minus++; }
         }
         s_st.lead_off_now = lo;
-        s_st.lead_off_run_ms = lo ? s_st.lead_off_run_ms + 1000 / ECG_FS_HZ_FW : 0;
+        s_lo_run = lo ? s_lo_run + 1 : 0;                       // đếm theo MẪU (không làm tròn ms mỗi mẫu)
+        s_st.lead_off_run_ms = s_lo_run * 1000 / ECG_FS_HZ_FW;
 
         // Hiển thị: lọc giống hệt pipeline phân tích
         if (!s_disp_init) { ecg_filter_init(&s_disp_filt, mv); s_disp_init = true; }
@@ -71,8 +76,17 @@ static void sample_task(void *)
         s_disp_w++;
 
         if (s_st.phase == ACQ_SETTLE) {
-            if (s_settle_left > 0) s_settle_left--;
-            if (s_settle_left == 0) s_st.phase = ACQ_RECORD;
+            // Chờ ngón tay: chỉ đếm ngược ổn định khi điện cực đang tiếp xúc. Hở > ECG_SETTLE_RESET_MS
+            // -> đếm lại từ đầu (AD8232 cần ổn định lại sau mỗi lần chạm).
+            s_st.settle_wait_ms = (++s_settle_samples) * 1000 / ECG_FS_HZ_FW;
+            if (s_lo_run * 1000 / ECG_FS_HZ_FW >= ECG_SETTLE_RESET_MS) s_settle_left = s_settle_full;
+            else if (!lo && s_settle_left > 0) s_settle_left--;
+            s_st.settle_left_ms = s_settle_left * 1000 / ECG_FS_HZ_FW;
+            if (s_settle_left == 0) {
+                s_st.phase = ACQ_RECORD;
+                s_lo_run = 0;                                   // bắt đầu ghi: xoá bộ đếm hở của pha chờ
+                s_st.lead_off_run_ms = 0;
+            }
             continue;
         }
         if (s_st.phase != ACQ_RECORD) continue;
@@ -124,6 +138,8 @@ void ecg_acq_start_sim(float *buf, const int16_t *sig, uint32_t n)
     s_buf = buf;
     s_sim = sig; s_sim_n = n; s_sim_i = 0;
     s_st.n = s_st.lead_off = s_st.saturated = s_st.missed = s_st.lead_off_run_ms = 0;
+    s_st.lo_plus = s_st.lo_minus = s_st.settle_wait_ms = s_st.settle_left_ms = 0;
+    s_lo_run = s_settle_samples = 0;
     s_st.fs_measured = 0;
     s_st.lead_off_now = false;
     s_settle_left = 0;
@@ -141,8 +157,11 @@ void ecg_acq_start(float *buf)
     s_sim = nullptr;
     s_st.phase = ACQ_SETTLE;
     s_st.n = s_st.lead_off = s_st.saturated = s_st.missed = s_st.lead_off_run_ms = 0;
+    s_st.lo_plus = s_st.lo_minus = s_st.settle_wait_ms = s_st.settle_left_ms = 0;
+    s_lo_run = s_settle_samples = 0;
     s_st.fs_measured = 0;
-    s_settle_left = (uint32_t)ECG_SETTLE_MS * ECG_FS_HZ_FW / 1000;
+    s_settle_full = (uint32_t)ECG_SETTLE_MS * ECG_FS_HZ_FW / 1000;
+    s_settle_left = s_settle_full;
     s_disp_init = false;
     digitalWrite(PIN_ECG_SDN, HIGH);         // bật AD8232
     s_run = true;
@@ -163,6 +182,8 @@ EcgAcqStatus ecg_acq_status()
     c.phase = s_st.phase; c.n = s_st.n; c.lead_off = s_st.lead_off; c.saturated = s_st.saturated;
     c.missed = s_st.missed; c.lead_off_run_ms = s_st.lead_off_run_ms; c.fs_measured = s_st.fs_measured;
     c.lead_off_now = s_st.lead_off_now;
+    c.lo_plus = s_st.lo_plus; c.lo_minus = s_st.lo_minus;
+    c.settle_wait_ms = s_st.settle_wait_ms; c.settle_left_ms = s_st.settle_left_ms;
     return c;
 }
 

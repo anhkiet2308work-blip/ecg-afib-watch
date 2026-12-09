@@ -209,9 +209,11 @@ static void finish_measure()
                      (uint8_t)(g_res.label != WL_LABEL_RETRY && hr > 0 && hr < 255 ? hr + 0.5f : 0),
                      (uint16_t)g_res.dsp.n_r, g_res.proba[1], g_res.dsp.quality};
         store_add_ecg(e);
-        dlog("DO ket qua nhan=%d pAF=%.2f hr=%.0f nR=%d q=0x%lx lo=%.2f sat=%.2f fs=%.2f miss=%lu",
-             g_res.label, g_res.proba[1], hr, g_res.dsp.n_r, (unsigned long)g_res.dsp.quality, lof, sat,
-             st.fs_measured, (unsigned long)st.missed);
+        dlog("DO ket qua nhan=%d pAF=%.2f hr=%.0f nR=%d q=0x%lx lo=%.2f (LO+=%lu LO-=%lu) sat=%.2f fs=%.2f "
+             "miss=%lu cho=%lu ms",
+             g_res.label, g_res.proba[1], hr, g_res.dsp.n_r, (unsigned long)g_res.dsp.quality, lof,
+             (unsigned long)st.lo_plus, (unsigned long)st.lo_minus, sat, st.fs_measured, (unsigned long)st.missed,
+             (unsigned long)st.settle_wait_ms);
     }
     dlog_flush();
     if (g_ui_ok) ui_result(g_res.label, hr, g_res.proba[1]);
@@ -230,10 +232,20 @@ static void tick_measure()
 #endif
     if (st.phase == ACQ_DONE) { finish_measure(); return; }
 
+    // Chờ ngón tay quá lâu ở pha ổn định -> huỷ
+    if (st.phase == ACQ_SETTLE && st.settle_wait_ms > ECG_WAIT_FINGER_MS) {
+        ecg_acq_stop();
+        dlog("DO huy: khong thay ngon tay sau %lu ms (LO+=%d LO-=%d)", (unsigned long)st.settle_wait_ms,
+             digitalRead(PIN_LO_PLUS), digitalRead(PIN_LO_MINUS));
+        show_message("Đặt ngón tay", "lên núm", 4000);
+        return;
+    }
     // Hở điện cực quá lâu khi đang ghi -> huỷ (không đoán bừa)
     if (st.phase == ACQ_RECORD && st.lead_off_run_ms > ECG_LEAD_OFF_ABORT_MS) {
         ecg_acq_stop();
-        dlog("DO huy: ho dien cuc > %d ms (n=%lu)", ECG_LEAD_OFF_ABORT_MS, (unsigned long)st.n);
+        dlog("DO huy: ho dien cuc > %d ms (n=%lu, ho=%lu, LO+=%lu LO-=%lu, cho=%lu ms)", ECG_LEAD_OFF_ABORT_MS,
+             (unsigned long)st.n, (unsigned long)st.lead_off, (unsigned long)st.lo_plus, (unsigned long)st.lo_minus,
+             (unsigned long)st.settle_wait_ms);
         show_message("Đặt ngón tay", "lên núm", 4000);
         return;
     }
@@ -243,9 +255,7 @@ static void tick_measure()
         static float wave[256];
         int n = ecg_acq_display(wave, 256);
         bool settle = st.phase == ACQ_SETTLE;
-        uint32_t el = millis() - g_state_t;
-        int left = settle ? (int)((ECG_SETTLE_MS - (int)min(el, (uint32_t)ECG_SETTLE_MS)) / 1000 + 1)
-                          : (int)(ECG_N_SAMPLES - st.n) / ECG_FS_HZ_FW;
+        int left = settle ? (int)(st.settle_left_ms / 1000 + 1) : (int)(ECG_N_SAMPLES - st.n) / ECG_FS_HZ_FW;
         ui_measure(wave, n, left, settle, st.lead_off_now);
     }
 }
@@ -365,7 +375,7 @@ static void do_ota(bool install)
         delay(1500);
         ESP.restart();
     }
-    char b[24];
+    char b[32];
     if (r == OTA_AVAILABLE) snprintf(b, sizeof(b), "Có bản %s", nv);
     show_message(net_ota_err_text(r), r == OTA_AVAILABLE ? b : nullptr, 4000);
 }

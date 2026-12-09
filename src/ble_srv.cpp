@@ -128,7 +128,7 @@ void ble_init(const BleHooks &hooks, float *buf, float *work)
     c_wifi->setCallbacks(new WifiCb());
     c_log = svc->createCharacteristic(BLE_LOG_UUID, NIMBLE_PROPERTY::NOTIFY);
 
-    bat->start(); hr->start(); svc->start();
+    // NimBLE 2.x: dịch vụ tự chạy khi server bắt đầu quảng bá (không cần start())
     NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
     adv->setName(BLE_DEVICE_NAME);
     adv->addServiceUUID(NimBLEUUID((uint16_t)0x180D));

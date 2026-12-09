@@ -34,6 +34,8 @@
 #define ECG_N_SAMPLES   (ECG_FS_HZ_FW * ECG_RECORD_S)
 #define ECG_RAIL_LOW_MV 50      // ngưỡng bão hoà ADC (đã đo: ray trên ~3153 mV)
 #define ECG_RAIL_HIGH_MV 3100
+#define ECG_SETTLE_RESET_MS 300    // pha ổn định: hở liên tục >= 0.3 s -> đếm lại 3 s từ đầu
+#define ECG_WAIT_FINGER_MS 20000   // chờ ngón tay tối đa 20 s rồi huỷ
 #define ECG_LEAD_OFF_ABORT_MS 4000 // hở điện cực liên tục quá lâu khi đang ghi -> huỷ, báo "Đặt ngón tay lên núm"
 #define ECG_SAMPLE_TASK_PRIO  10
 #define ECG_SAMPLE_TASK_CORE  1
