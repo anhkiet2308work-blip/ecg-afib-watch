@@ -139,6 +139,22 @@ void ble_init(const BleHooks &hooks, float *buf, float *work)
 
 bool ble_connected() { return s_connected; }
 
+// Tắt BLE sạch sẽ trước khi ngủ sâu: ngủ sâu khi điện thoại còn kết nối có thể làm treo (nghi
+// nguyên nhân CRASH task watchdog 09/12 12:16). Ngắt kết nối, dừng quảng bá, tắt stack + controller.
+void ble_shutdown()
+{
+    if (!s_inited) return;
+    dlog_crumb("ble_shutdown: ngat ket noi");
+    if (s_srv) for (uint16_t h : s_srv->getPeerDevices()) s_srv->disconnect(h);
+    NimBLEDevice::getAdvertising()->stop();
+    uint32_t t0 = millis();
+    while (s_connected && millis() - t0 < 500) delay(10);
+    dlog_crumb("ble_shutdown: deinit");
+    NimBLEDevice::deinit(true);
+    s_inited = false; s_connected = false; s_srv = nullptr;
+    dlog_crumb("ble_shutdown: xong");
+}
+
 void ble_status(const char *json)
 {
     if (!s_inited) return;

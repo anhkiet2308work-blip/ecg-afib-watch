@@ -7,6 +7,7 @@
 #include <sys/time.h>
 #include "config.h"
 #include "model_meta.h"
+#include "ppg.h"
 
 static float *s_buf = nullptr, *s_work = nullptr;
 static SerialHooks s_hooks;
@@ -92,9 +93,30 @@ static void handle(char *line)
         return;
     }
     if (!strcmp(line, "PPG")) { if (s_hooks.run_ppg) s_hooks.run_ppg(); return; }
+    if (!strcmp(line, "PPGRAW")) {   // dữ liệu IR thô lần đo PPG gần nhất, 25 mẫu/s
+        int n = 0; const float *ir = ppg_last_raw(&n);
+        Serial.printf("#PPGRAW n=%d fs=%d\n", n, PPG_SPS);
+        for (int i = 0; i < n; i++) Serial.printf("%.0f\n", ir[i]);
+        Serial.println("#END PPGRAW");
+        return;
+    }
+    if (!strcmp(line, "CRASH")) {    // thử cơ chế ghi crash (dấu vết + core dump)
+        dlog("THU CRASH theo lenh Serial");
+        dlog_crumb("thu crash (lenh CRASH)");
+        abort();
+    }
     if (!strcmp(line, "SLEEP")) { if (s_hooks.sleep_now) s_hooks.sleep_now(); return; }
     if (!strcmp(line, "LOG")) {
-        dlog_dump([](const uint8_t *d, size_t n, void *) { Serial.write(d, n); }, nullptr);
+        // HWCDC đặt TxTimeout=0 (không kẹt khi rút cáp) -> đầy bộ đệm là RỚT byte. Gửi khối lớn phải tự chờ chỗ trống.
+        dlog_dump([](const uint8_t *d, size_t n, void *) {
+            uint32_t t0 = millis();
+            while (n) {
+                int room = Serial.availableForWrite();
+                if (room <= 0) { if (millis() - t0 > 2000) return; delay(1); continue; }
+                size_t k = n < (size_t)room ? n : (size_t)room;
+                Serial.write(d, k); d += k; n -= k; t0 = millis();
+            }
+        }, nullptr);
         Serial.printf("\n#END LOG %u\n", (unsigned)dlog_size());
         return;
     }

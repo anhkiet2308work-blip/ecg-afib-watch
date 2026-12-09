@@ -70,6 +70,9 @@ static bool ppg_start()
 
 #define PPG_MAX_N (PPG_SPS * 40)
 static float s_ir[PPG_MAX_N];
+static int s_ir_n = 0;
+
+const float *ppg_last_raw(int *n) { *n = s_ir_n; return s_ir; }
 
 PpgResult ppg_measure(int seconds, void (*cb)(uint32_t ir))
 {
@@ -92,6 +95,7 @@ PpgResult ppg_measure(int seconds, void (*cb)(uint32_t ir))
         delay(20);
     }
     ppg_shutdown();
+    s_ir_n = n;
     if (n < 5 * PPG_SPS) return r;
     r.ir_mean = (uint32_t)(ir_sum * 1000.0f / n);
     r.finger = r.ir_mean > PPG_FINGER_IR;

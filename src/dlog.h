@@ -15,3 +15,5 @@ void dlog_clear();
 // Đọc toàn bộ log (cũ -> mới, gồm phần chưa xả) theo từng khúc
 void dlog_dump(void (*sink)(const uint8_t *data, size_t len, void *ctx), void *ctx);
 size_t dlog_size();
+// Ghi "dấu vết" việc đang làm (RAM không bị xoá khi crash). Lúc khởi động sau crash in ra "CRASH dang lam: ...".
+void dlog_crumb(const char *what);

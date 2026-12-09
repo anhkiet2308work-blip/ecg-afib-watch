@@ -53,7 +53,13 @@ RTC_DATA_ATTR static uint8_t g_ppg_abnormal_run = 0;   // số lần PPG nền b
 // Firmware tự xác nhận sau khi khởi động ổn (xem confirm_firmware); OTA lỗi -> bootloader quay về bản cũ
 extern "C" bool verifyRollbackLater() { return true; }
 
-static void enter(State s) { g_state = s; g_state_t = millis(); }
+static void enter(State s)
+{
+    static const char *names[] = {"cho", "do ECG", "ket qua", "thong bao", "canh bao", "tat man", "phat WiFi"};
+    g_state = s; g_state_t = millis();
+    char c[32]; snprintf(c, sizeof(c), "trang thai %s", names[s]);
+    dlog_crumb(c);
+}
 
 static void start_measure();
 static void open_portal();
@@ -349,6 +355,12 @@ static void go_sleep()
     ui_set_sim(false);
     dlog_flush();
     if (power_usb_present()) { enter(ST_SCREEN_OFF); return; }   // giữ USB cho máy tính
+#if FEATURE_BLE
+    bool had_ble = ble_connected();
+    ble_shutdown();
+    if (had_ble) { dlog("NGU: da ngat BLE"); dlog_flush(); }
+#endif
+    dlog_crumb("ngu sau");
     Serial.flush();
     power_deep_sleep(MONITOR_ENABLED ? MONITOR_PERIOD_S : 0);
 }
