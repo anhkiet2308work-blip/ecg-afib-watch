@@ -26,6 +26,19 @@ Dự án nghiên cứu KHKT học sinh, **KHÔNG phải thiết bị y tế**. G
   Điện cực khô/ngón tay → nhiễu 50 Hz rất lớn, bão hoà ~30% thời gian; sau lọc vẫn thấy đỉnh R.
 - **Pin:** khi cắm USB, mạch sạc on-board đẩy ~4.1 V ra B+ ⇒ đo pin lúc cắm USB không phản ánh pin thật.
 - Timer 1 MHz, alarm 3333 → 300.03 Hz (sai 0.01%), ISR chỉ `vTaskNotifyGiveFromISR`, đọc ADC trong task: 0 mẫu lỡ.
+- **HWCDC nhận:** bộ đệm RX mặc định 256 B → rớt byte khi máy tính gửi khối lớn (replay 18 KB). Đã đặt
+  `Serial.setRxBufferSize(SERIAL_RX_BUF)` trước `Serial.begin`.
+- Core 3.x: `analogSetPinAttenuation` phải gọi SAU 1 lần `analogRead` trên chân đó; `timerBegin` đã tự chạy timer.
+- **USB detect (GPIO10)** khi chạy pin: chưa đo được (người dùng báo rút sạc vẫn "Rút sạc để đo") – xem nhật ký
+  dòng `DO tu choi: USB`.
+
+## Phân vùng / OTA / app (Phase 8–9)
+- Phân vùng `min_spiffs.csv` (2 ô app × 1.9 MB + LittleFS 128 KB cho nhật ký). Đổi lại phải nạp USB.
+- OTA ký ECDSA: khoá riêng ở `%USERPROFILE%\.ecg_watch\` – KHÔNG commit. Xem `docs/ota_release.md`.
+- App Flutter ở `app/`. BLE dùng `flutter_reactive_ble` (BSD). KHÔNG dùng `flutter_blue_plus` 2.x: giấy phép mới
+  có "license ping" gửi tên app/package ra ngoài lúc build.
+- Giả lập: `src/sim_signals.*` sinh bởi `tools/make_sim.py`; thứ tự phải khớp `app/lib/protocol.dart` (kSims).
+- Giao thức BLE: `src/ble_srv.h` là nguồn chuẩn; app `app/lib/protocol.dart` phải khớp.
 
 ## Quy tắc code
 - Mọi hằng số (tần số, ngưỡng, thời gian, chân) ở **một** file `src/config.h`
