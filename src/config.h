@@ -35,7 +35,7 @@
 #define ECG_RAIL_LOW_MV 50      // ngưỡng bão hoà ADC (đã đo: ray trên ~3153 mV)
 #define ECG_RAIL_HIGH_MV 3100
 #define ECG_SETTLE_RESET_MS 300    // pha ổn định: hở liên tục >= 0.3 s -> đếm lại 3 s từ đầu
-#define ECG_WAIT_FINGER_MS 20000   // chờ ngón tay tối đa 20 s rồi huỷ
+#define ECG_WAIT_FINGER_MS 30000   // chờ ngón tay tối đa 30 s rồi huỷ
 #define ECG_LEAD_OFF_ABORT_MS 4000 // hở điện cực liên tục quá lâu khi đang ghi -> huỷ, báo "Đặt ngón tay lên núm"
 #define ECG_SAMPLE_TASK_PRIO  10
 #define ECG_SAMPLE_TASK_CORE  1
@@ -45,15 +45,16 @@
 #define BAT_SAMPLES     32
 // Ngưỡng phát hiện USB bằng ADC ở GPIO10. Đã đo: cắm USB ~2480 mV. TẠM 2300 mV – hiệu chỉnh lại
 // từ nhật ký (dòng "THUC ... usb_mv=" và "DO tu choi: USB ... usb_mv=") khi chạy pin.
-#define USB_DET_MV_THRESH 2300
+#define USB_DET_MV_THRESH 2150   // hiệu chỉnh 09/12 từ nhật ký: cắm USB 2468–2480 mV, chạy pin 1833–1845 mV
+                                 // (pin cấp ngược ra chân 5V qua mạch sạc) -> ngưỡng ở giữa
 
 // ---------- Nút ----------
 #define BTN_DEBOUNCE_MS 30
 #define BTN_LONG_MS     1500
 
 // ---------- Giao diện ----------
-#define UI_RESULT_MS    10000   // màn hình kết quả tự tắt sau 10 s
-#define UI_IDLE_MS      10000   // màn hình chờ tự tắt sau 10 s
+#define UI_RESULT_MS    30000   // màn hình kết quả tự tắt sau 30 s (người dùng xin lâu hơn)
+#define UI_IDLE_MS      20000   // màn hình chờ tự tắt sau 20 s
 #define UI_FPS          20
 
 // ---------- PPG (MAX30102) ----------

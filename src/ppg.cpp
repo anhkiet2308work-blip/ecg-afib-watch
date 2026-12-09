@@ -7,6 +7,9 @@
 #include <Wire.h>
 #include <math.h>
 #include "config.h"
+#include "ppg_beats.h"
+
+static_assert(PPG_SPS * 40 <= PPG_MAX_SAMPLES, "bo dem PPG");
 
 static bool wr(uint8_t reg, uint8_t v)
 {
@@ -90,36 +93,18 @@ PpgResult ppg_measure(int seconds, void (*cb)(uint32_t ir))
     }
     ppg_shutdown();
     if (n < 5 * PPG_SPS) return r;
-    r.finger = (ir_sum * 1000.0f / n) > PPG_FINGER_IR;
+    r.ir_mean = (uint32_t)(ir_sum * 1000.0f / n);
+    r.finger = r.ir_mean > PPG_FINGER_IR;
     if (!r.finger) return r;
 
-    // Bỏ thành phần chậm: trừ trung bình trượt 1 s, đảo dấu (máu nhiều -> IR phản xạ giảm)
-    const int W = PPG_SPS;
-    static float ac[PPG_MAX_N];
-    for (int i = 0; i < n; i++) {
-        int a = i - W / 2 < 0 ? 0 : i - W / 2, b = i + W / 2 >= n ? n - 1 : i + W / 2;
-        float s = 0;
-        for (int j = a; j <= b; j++) s += s_ir[j];
-        ac[i] = -(s_ir[i] - s / (b - a + 1));
-    }
-    // Tìm đỉnh: cực đại cục bộ > 0.4 × biên độ (phân vị cao), cách nhau >= 300 ms
-    float mx = 0;
-    for (int i = PPG_SPS; i < n; i++) if (ac[i] > mx) mx = ac[i];
-    float thr = 0.4f * mx;
-    int refr = PPG_SPS * 3 / 10, last = -1000, beats[160], nb = 0;
-    for (int i = 1; i < n - 1 && nb < 160; i++) {
-        if (ac[i] > thr && ac[i] >= ac[i - 1] && ac[i] > ac[i + 1] && i - last >= refr) {
-            beats[nb++] = i; last = i;
-        }
-    }
-    r.n_beats = nb;
-    if (nb < 3) return r;
-    float s = 0, s2 = 0;
-    for (int i = 1; i < nb; i++) { float ibi = (beats[i] - beats[i - 1]) / (float)PPG_SPS; s += ibi; s2 += ibi * ibi; }
-    int m = nb - 1;
-    float mean = s / m, sd = sqrtf(fmaxf(s2 / m - mean * mean, 0.0f));
-    r.hr_bpm = 60.0f / mean;
-    r.ibi_cv = sd / mean;
-    r.ok = true;
+    // Tìm nhịp: lib/watch_logic/src/ppg_beats.c (C thuần, có unit test native)
+    static float work[2 * PPG_MAX_N];
+    ppg_beats_t b;
+    ppg_beats_analyze(s_ir, n, PPG_SPS, work, &b);
+    r.n_beats = b.n_beats;
+    r.hr_bpm = b.hr_bpm;
+    r.ibi_cv = b.ibi_cv;
+    r.amp = b.amp;
+    r.ok = b.ok;
     return r;
 }

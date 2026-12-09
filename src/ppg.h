@@ -8,6 +8,8 @@ struct PpgResult {
     int   n_beats;
     float hr_bpm;
     float ibi_cv;       // hệ số biến thiên khoảng nhịp (độ không đều)
+    float amp;          // biên độ AC (phân vị 90) – ghi nhật ký để đánh giá chất lượng đeo
+    uint32_t ir_mean;   // mức IR trung bình (tiếp xúc da)
 };
 
 bool ppg_init();               // kiểm tra PART_ID, đặt chế độ shutdown

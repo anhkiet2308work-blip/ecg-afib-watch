@@ -272,8 +272,9 @@ static void run_ppg_check(bool interactive)
                  (uint8_t)((r.ok ? 1 : 0) | (r.finger ? 2 : 0) | (alert ? 4 : 0)),
                  (uint16_t)(r.ibi_cv * 1000 > 65535 ? 65535 : r.ibi_cv * 1000)};
     store_add_ppg(h);
-    dlog("PPG ok=%d ngon=%d nhip=%d hr=%.0f cv=%.3f canhbao=%d usb_mv=%d vbat=%.2f", r.ok, r.finger, r.n_beats,
-         r.hr_bpm, r.ibi_cv, alert, power_usb_mv(), power_battery_v());
+    dlog("PPG ok=%d ngon=%d ir=%lu bien_do=%.0f nhip=%d hr=%.0f cv=%.3f canhbao=%d usb_mv=%d vbat=%.2f", r.ok,
+         r.finger, (unsigned long)r.ir_mean, r.amp, r.n_beats, r.hr_bpm, r.ibi_cv, alert, power_usb_mv(),
+         power_battery_v());
 #if FEATURE_BLE
     if (r.ok) ble_publish_hr(r.hr_bpm);
 #endif

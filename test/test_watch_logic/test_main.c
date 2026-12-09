@@ -2,6 +2,7 @@
 #include <math.h>
 #include <unity.h>
 #include "watch_logic.h"
+#include "ppg_beats.h"
 
 void setUp(void) {}
 void tearDown(void) {}
@@ -71,6 +72,71 @@ void test_ppg_alert(void)
     TEST_ASSERT_EQUAL(0, wl_ppg_alert(150.0f, 0.5f, 5));     /* quá ít nhịp: không tin cậy */
 }
 
+/* --- PPG: tín hiệu giả lập 25 mẫu/s --- */
+#define FS 25
+static float g_ir[PPG_MAX_SAMPLES], g_work[2 * PPG_MAX_SAMPLES];
+static unsigned g_rng = 12345u;
+static float rnd(void) { g_rng = g_rng * 1103515245u + 12345u; return ((g_rng >> 8) & 0xFFFF) / 65535.0f - 0.5f; }
+
+/* Tạo n mẫu IR: mỗi nhịp là xung hẹp (IR giảm khi máu tới), có trôi nền + nhiễu.
+ * ibi_fn trả về khoảng nhịp kế tiếp (giây). */
+static int make_ppg(int n, float (*ibi_fn)(int), float artifact_at_s)
+{
+    float t_beat = 0.5f; int k = 0;
+    for (int i = 0; i < n; i++) g_ir[i] = 100000.0f + 3000.0f * sinf(2.0f * 3.14159f * 0.1f * i / FS) + 30.0f * rnd();
+    while (t_beat < (float)n / FS) {
+        for (int i = 0; i < n; i++) {
+            float d = (float)i / FS - t_beat;
+            if (d > -0.3f && d < 0.6f) g_ir[i] -= 400.0f * expf(-(d * d) / (2 * 0.06f * 0.06f));
+        }
+        t_beat += ibi_fn(k++);
+    }
+    if (artifact_at_s > 0) {   /* cú cử động: đỉnh lớn gấp ~20 lần */
+        int c = (int)(artifact_at_s * FS);
+        for (int i = c - 5; i < c + 5; i++) g_ir[i] -= 8000.0f;
+    }
+    return k;
+}
+static float ibi_72(int k) { (void)k; return 60.0f / 72.0f; }
+static float ibi_110(int k) { (void)k; return 60.0f / 110.0f; }
+static float ibi_af(int k) { (void)k; return 0.75f + 0.5f * rnd(); }   /* 0.5–1.0 s ngẫu nhiên */
+
+void test_ppg_72bpm_with_motion_artifact(void)
+{
+    make_ppg(30 * FS, ibi_72, 10.0f);
+    ppg_beats_t r;
+    TEST_ASSERT_EQUAL(1, ppg_beats_analyze(g_ir, 30 * FS, FS, g_work, &r));
+    TEST_ASSERT_FLOAT_WITHIN(3.0f, 72.0f, r.hr_bpm);   /* cú cử động không được làm lệch nhịp tim */
+    TEST_ASSERT_TRUE(r.n_beats >= 30);
+    TEST_ASSERT_TRUE(r.ibi_cv < 0.15f);
+    TEST_ASSERT_EQUAL(0, wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats));
+}
+
+void test_ppg_fast_110bpm_alerts(void)
+{
+    make_ppg(30 * FS, ibi_110, 0);
+    ppg_beats_t r;
+    TEST_ASSERT_EQUAL(1, ppg_beats_analyze(g_ir, 30 * FS, FS, g_work, &r));
+    TEST_ASSERT_FLOAT_WITHIN(4.0f, 110.0f, r.hr_bpm);
+}
+
+void test_ppg_irregular_alerts(void)
+{
+    make_ppg(30 * FS, ibi_af, 0);
+    ppg_beats_t r;
+    TEST_ASSERT_EQUAL(1, ppg_beats_analyze(g_ir, 30 * FS, FS, g_work, &r));
+    TEST_ASSERT_TRUE(r.ibi_cv > 0.15f);
+    TEST_ASSERT_EQUAL(1, wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats));
+}
+
+void test_ppg_flat_signal_not_ok(void)
+{
+    for (int i = 0; i < 30 * FS; i++) g_ir[i] = 100000.0f + 20.0f * rnd();
+    ppg_beats_t r;
+    ppg_beats_analyze(g_ir, 30 * FS, FS, g_work, &r);
+    TEST_ASSERT_EQUAL(0, wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats) && r.ok && r.hr_bpm > 120.0f);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -82,5 +148,9 @@ int main(void)
     RUN_TEST(test_other_and_normal);
     RUN_TEST(test_rr_outlier_flag_not_gated);
     RUN_TEST(test_ppg_alert);
+    RUN_TEST(test_ppg_72bpm_with_motion_artifact);
+    RUN_TEST(test_ppg_fast_110bpm_alerts);
+    RUN_TEST(test_ppg_irregular_alerts);
+    RUN_TEST(test_ppg_flat_signal_not_ok);
     return UNITY_END();
 }
