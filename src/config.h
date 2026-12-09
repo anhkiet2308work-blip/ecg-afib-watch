@@ -41,6 +41,9 @@
 // ---------- Pin / USB ----------
 #define BAT_DIVIDER     2.0f
 #define BAT_SAMPLES     32
+// Ngưỡng phát hiện USB bằng ADC ở GPIO10. Đã đo: cắm USB ~2480 mV. TẠM 2300 mV – hiệu chỉnh lại
+// từ nhật ký (dòng "THUC ... usb_mv=" và "DO tu choi: USB ... usb_mv=") khi chạy pin.
+#define USB_DET_MV_THRESH 2300
 
 // ---------- Nút ----------
 #define BTN_DEBOUNCE_MS 30
@@ -81,7 +84,7 @@
 #define PORTAL_IP            192, 168, 4, 1
 #define WIFI_CONNECT_TIMEOUT_MS 15000
 #ifndef OTA_GH_REPO
-#define OTA_GH_REPO          "OWNER/ecg-afib-watch"   // đặt bằng build_flags khi đã có repo GitHub
+#define OTA_GH_REPO          "anhkiet2308work-blip/ecg-afib-watch"   // repo GitHub công khai chứa bản phát hành
 #endif
 #define OTA_MANIFEST_URL     "https://github.com/" OTA_GH_REPO "/releases/latest/download/manifest.json"
 #define OTA_MANIFEST_MAX     1024    // byte

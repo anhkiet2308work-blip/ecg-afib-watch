@@ -1,6 +1,7 @@
 // serial_cmd.cpp – xem mô tả giao thức trong serial_cmd.h
 #include "serial_cmd.h"
 #include "dlog.h"
+#include "power.h"
 #include "store.h"
 #include "sim_signals.h"
 #include <sys/time.h>
@@ -75,8 +76,10 @@ static void handle(char *line)
 {
     if (!strcmp(line, "PING")) { Serial.println("PONG"); return; }
     if (!strcmp(line, "INFO")) {
-        Serial.printf("{\"type\":\"info\",\"fw\":\"%s\",\"fs\":%d,\"n\":%d,\"af_threshold\":%.2f,\"features\":%d}\n",
-                      FW_VERSION, ECG_FS_HZ_FW, ECG_N_SAMPLES, AFIB_AF_THRESHOLD, ECG_N_FEATURES);
+        Serial.printf("{\"type\":\"info\",\"fw\":\"%s\",\"fs\":%d,\"n\":%d,\"af_threshold\":%.2f,\"features\":%d,"
+                      "\"usb_mv\":%d,\"usb_thr\":%d,\"vbat\":%.2f}\n",
+                      FW_VERSION, ECG_FS_HZ_FW, ECG_N_SAMPLES, AFIB_AF_THRESHOLD, ECG_N_FEATURES, power_usb_mv(),
+                      USB_DET_MV_THRESH, power_battery_v());
         return;
     }
     if (!strncmp(line, "REPLAY ", 7)) { cmd_replay(atoi(line + 7)); return; }

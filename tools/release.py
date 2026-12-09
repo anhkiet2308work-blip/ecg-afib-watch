@@ -6,7 +6,8 @@ Cách dùng:
   python tools/release.py sign                # sinh release/manifest.json + release/firmware.bin
   -> tải 2 file đó lên GitHub Release (tag v<version>), đánh dấu "Latest".
 
-Khoá riêng lưu NGOÀI repo: %USERPROFILE%/.ecg_watch/ota_private.pem (KHÔNG commit, KHÔNG chia sẻ).
+Khoá riêng: keys/ota_private.pem trong thư mục dự án (đã .gitignore – repo CÔNG KHAI, KHÔNG được commit,
+KHÔNG gửi thư mục dự án kèm thư mục keys/ cho người khác). Bản sao lưu: %USERPROFILE%/.ecg_watch/.
 Mất khoá riêng = không phát hành được bản mới qua OTA (phải nạp lại bằng USB với khoá mới).
 Chuỗi ký phải khớp src/net.cpp: "ecgwatch-fw|<version>|<size>|<sha256 hex>".
 """
@@ -23,7 +24,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KEY_DIR = os.path.join(os.path.expanduser("~"), ".ecg_watch")
+KEY_DIR = os.path.join(ROOT, "keys")   # .gitignore: keys/ và *.pem
 KEY_PATH = os.path.join(KEY_DIR, "ota_private.pem")
 KEY_H = os.path.join(ROOT, "src", "ota_key.h")
 CONFIG_H = os.path.join(ROOT, "src", "config.h")

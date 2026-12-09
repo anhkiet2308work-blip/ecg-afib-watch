@@ -142,7 +142,7 @@ static void start_measure()
 #endif
     switch (wl_check_start(usb, vbat)) {
         case WL_START_REFUSE_USB:
-            dlog("DO tu choi: USB (usb_det=1, vbat=%.2f)", vbat);
+            dlog("DO tu choi: USB (usb_mv=%d nguong=%d, vbat=%.2f)", power_usb_mv(), USB_DET_MV_THRESH, vbat);
             show_message("Rút sạc để đo", nullptr, 3000);
             return;
         case WL_START_LOW_BATTERY:
@@ -262,8 +262,8 @@ static void run_ppg_check(bool interactive)
                  (uint8_t)((r.ok ? 1 : 0) | (r.finger ? 2 : 0) | (alert ? 4 : 0)),
                  (uint16_t)(r.ibi_cv * 1000 > 65535 ? 65535 : r.ibi_cv * 1000)};
     store_add_ppg(h);
-    dlog("PPG ok=%d ngon=%d nhip=%d hr=%.0f cv=%.3f canhbao=%d", r.ok, r.finger, r.n_beats, r.hr_bpm, r.ibi_cv,
-         alert);
+    dlog("PPG ok=%d ngon=%d nhip=%d hr=%.0f cv=%.3f canhbao=%d usb_mv=%d vbat=%.2f", r.ok, r.finger, r.n_beats,
+         r.hr_bpm, r.ibi_cv, alert, power_usb_mv(), power_battery_v());
 #if FEATURE_BLE
     if (r.ok) ble_publish_hr(r.hr_bpm);
 #endif
@@ -417,7 +417,7 @@ void setup()
         screen(false);
         run_ppg_check(false);
     } else {
-        dlog("THUC usb=%d vbat=%.2f", power_usb_present(), power_battery_v());
+        dlog("THUC usb=%d usb_mv=%d vbat=%.2f", power_usb_present(), power_usb_mv(), power_battery_v());
         show_idle();
         enter(ST_IDLE);
     }

@@ -12,3 +12,5 @@ ml/cache/
 logs/
 tmp/
 release/
+keys/
+*.pem

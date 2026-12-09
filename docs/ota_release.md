@@ -12,8 +12,9 @@
 6. Không cập nhật khi pin < 3.7 V (trừ khi cắm sạc).
 
 ## Khoá ký
-- Khoá riêng: `%USERPROFILE%\.ecg_watch\ota_private.pem` – **SAO LƯU** (USB/ổ đám mây cá nhân), **không commit**,
-  không gửi cho ai. Mất khoá ⇒ phải tạo khoá mới (`release.py keygen --force`) và nạp lại mọi đồng hồ bằng USB.
+- Khoá riêng: `keys/ota_private.pem` trong thư mục dự án (đã `.gitignore` – repo công khai nên **không bao giờ
+  commit**; khi nén/gửi thư mục dự án cho người khác phải bỏ `keys/`). Bản sao: `%USERPROFILE%\.ecg_watch\`.
+  **SAO LƯU** thêm ra USB/ổ đám mây cá nhân, không gửi cho ai. Mất khoá ⇒ phải tạo khoá mới (`release.py keygen --force`) và nạp lại mọi đồng hồ bằng USB.
 - Khoá công khai: `src/ota_key.h` (commit bình thường).
 
 ## Lần đầu: gắn repo GitHub

@@ -8,16 +8,24 @@ void power_init()
 {
     pinMode(PIN_USB_DET, INPUT);
     pinMode(PIN_BUTTON, INPUT_PULLUP);
+    analogRead(PIN_USB_DET);
+    analogSetPinAttenuation(PIN_USB_DET, ADC_11db);
     analogRead(PIN_BAT_ADC);                           // core 3.x: chân phải là kênh ADC trước khi đặt suy giảm
     analogSetPinAttenuation(PIN_BAT_ADC, ADC_11db);
 }
 
-bool power_usb_present()
+// Điện áp thật ở GPIO10 (ADC1_CH9) qua cầu 100k/100k từ chân 5V.
+// Đọc digital không tin được: cắm USB chỉ ~2.48 V, sát ngưỡng HIGH của ESP32 (0.75 × 3.3 V);
+// khi chạy pin, chân 5V có thể bị pin "cấp ngược" qua mạch sạc on-board -> vùng không xác định.
+int power_usb_mv()
 {
-    int highs = 0;
-    for (int i = 0; i < 5; i++) highs += digitalRead(PIN_USB_DET);
-    return highs >= 3;
+    analogReadMilliVolts(PIN_USB_DET);                 // bỏ mẫu đầu
+    uint32_t s = 0;
+    for (int i = 0; i < 8; i++) s += analogReadMilliVolts(PIN_USB_DET);
+    return (int)(s / 8);
 }
+
+bool power_usb_present() { return power_usb_mv() >= USB_DET_MV_THRESH; }
 
 float power_battery_v()
 {

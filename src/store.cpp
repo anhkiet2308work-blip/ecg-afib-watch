@@ -15,12 +15,12 @@ static uint16_t s_ppg_n = 0, s_ppg_head = 0;
 void store_init()
 {
     s_p.begin("ecgw", false);
-    size_t got = s_p.getBytes("ecg", s_ecg, sizeof(s_ecg));
+    size_t got = s_p.isKey("ecg") ? s_p.getBytes("ecg", s_ecg, sizeof(s_ecg)) : 0;   // isKey: tránh log lỗi NVS
     if (got == sizeof(s_ecg)) {
         s_ecg_n = s_p.getUShort("ecg_n", 0);
         s_ecg_head = s_p.getUShort("ecg_h", 0);
     }
-    got = s_p.getBytes("ppg", s_ppg, sizeof(s_ppg));
+    got = s_p.isKey("ppg") ? s_p.getBytes("ppg", s_ppg, sizeof(s_ppg)) : 0;
     if (got == sizeof(s_ppg)) {
         s_ppg_n = s_p.getUShort("ppg_n", 0);
         s_ppg_head = s_p.getUShort("ppg_h", 0);
