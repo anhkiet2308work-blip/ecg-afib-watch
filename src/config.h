@@ -5,7 +5,7 @@
 //   luật an toàn: lib/watch_logic/src/watch_logic.h; model: lib/model/model_meta.h)
 // =====================================================================
 
-#define FW_VERSION "0.5.1"
+#define FW_VERSION "0.5.2"
 
 // ---------- Gán chân (đã chốt, KHÔNG tự đổi) ----------
 #define PIN_ECG_OUT     4   // AD8232 OUTPUT (ADC1)
