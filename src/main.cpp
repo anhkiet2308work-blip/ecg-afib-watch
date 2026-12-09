@@ -48,6 +48,7 @@ static int g_sim = -1;              // >= 0: đang giả lập bản ghi số g_
 static char g_ap_ssid[24], g_ap_pass[12];
 
 RTC_DATA_ATTR static uint32_t g_boot_count = 0;
+RTC_DATA_ATTR static uint8_t g_ppg_abnormal_run = 0;   // số lần PPG nền bất thường liên tiếp (giữ qua ngủ sâu)
 
 // Firmware tự xác nhận sau khi khởi động ổn (xem confirm_firmware); OTA lỗi -> bootloader quay về bản cũ
 extern "C" bool verifyRollbackLater() { return true; }
@@ -267,13 +268,17 @@ static void run_ppg_check(bool interactive)
     PpgResult r = ppg_measure(PPG_MEASURE_S);
     Serial.printf("{\"type\":\"ppg\",\"ok\":%d,\"finger\":%d,\"beats\":%d,\"hr\":%.1f,\"cv\":%.3f}\n",
                   r.ok, r.finger, r.n_beats, r.hr_bpm, r.ibi_cv);
-    bool alert = r.ok && wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats);
+    bool abnormal = r.ok && wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats);
+    // Theo dõi nền: 1 lần bất thường có thể do cử động -> cần PPG_ALERT_CONSECUTIVE lần liên tiếp.
+    // Người dùng chủ động đo thì báo ngay.
+    g_ppg_abnormal_run = abnormal ? g_ppg_abnormal_run + 1 : 0;
+    bool alert = abnormal && (interactive || g_ppg_abnormal_run >= PPG_ALERT_CONSECUTIVE);
     HistPpg h = {(uint32_t)time(nullptr), (uint8_t)(r.ok && r.hr_bpm < 255 ? r.hr_bpm + 0.5f : 0),
                  (uint8_t)((r.ok ? 1 : 0) | (r.finger ? 2 : 0) | (alert ? 4 : 0)),
                  (uint16_t)(r.ibi_cv * 1000 > 65535 ? 65535 : r.ibi_cv * 1000)};
     store_add_ppg(h);
-    dlog("PPG ok=%d ngon=%d ir=%lu bien_do=%.0f nhip=%d hr=%.0f cv=%.3f canhbao=%d usb_mv=%d vbat=%.2f", r.ok,
-         r.finger, (unsigned long)r.ir_mean, r.amp, r.n_beats, r.hr_bpm, r.ibi_cv, alert, power_usb_mv(),
+    dlog("PPG ok=%d ngon=%d ir=%lu bien_do=%.0f nhip=%d hr=%.0f cv=%.3f batthuong=%d(x%d) canhbao=%d usb_mv=%d vbat=%.2f", r.ok,
+         r.finger, (unsigned long)r.ir_mean, r.amp, r.n_beats, r.hr_bpm, r.ibi_cv, abnormal, g_ppg_abnormal_run, alert, power_usb_mv(),
          power_battery_v());
 #if FEATURE_BLE
     if (r.ok) ble_publish_hr(r.hr_bpm);

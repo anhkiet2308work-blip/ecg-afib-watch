@@ -109,7 +109,8 @@ void ui_result(int label, float hr, float p_af)
         case WL_LABEL_NORMAL: center_utf8(16, "Bình thường"); break;
         case WL_LABEL_AF:     center_utf8(16, "Nghi rung nhĩ"); center_utf8(33, "– nên đi khám"); break;
         case WL_LABEL_OTHER:  center_utf8(16, "Nhịp bất"); center_utf8(33, "thường khác"); break;
-        default:              center_utf8(24, "Đo lại"); center_utf8(42, "Tín hiệu nhiễu"); break;
+        // Đã kiểm chứng 09/12: da khô -> nhiễu, làm ẩm da chỗ tiếp xúc -> đo được
+        default:              center_utf8(16, "Tín hiệu nhiễu"); center_utf8(33, "Làm ẩm da"); center_utf8(50, "rồi đo lại"); break;
     }
     if (label != WL_LABEL_RETRY && hr > 0) {
         u8g2.setFont(FONT_SMALL);

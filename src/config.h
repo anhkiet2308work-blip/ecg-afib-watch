@@ -60,7 +60,8 @@
 // ---------- PPG (MAX30102) ----------
 #define PPG_MEASURE_S   30
 #define PPG_SPS         25      // 100 sps, trung bình 4 -> 25 mẫu/s
-#define PPG_LED_MA_REG  0x24    // ~7 mA
+#define PPG_LED_MA_REG  0x32    // ~10 mA (0.2 mA/bước). 09/12: 0x24 (~7 mA) ở cổ tay chỉ cho biên độ AC ~52 trên IR ~109k
+#define PPG_ALERT_CONSECUTIVE 2 // theo dõi nền: chỉ bật cảnh báo khi 2 lần đo liên tiếp đều bất thường
 #define PPG_FINGER_IR   50000UL // IR > ngưỡng = có ngón tay (đã đo: ~95000 có / ~1100 không)
 
 // ---------- Ngủ sâu / theo dõi ----------

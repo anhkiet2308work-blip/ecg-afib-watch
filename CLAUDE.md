@@ -24,6 +24,7 @@ Dự án nghiên cứu KHKT học sinh, **KHÔNG phải thiết bị y tế**. G
   1–10 µF giữa EN và GND. Chưa sửa thì nhớ điều này khi debug "board không chạy".
 - **AD8232:** sau khi SDN=HIGH cần ~3 s để bộ lọc thông cao hồi phục (đã đo). LO± chỉ hợp lệ khi SDN=HIGH.
   Điện cực khô/ngón tay → nhiễu 50 Hz rất lớn, bão hoà ~30% thời gian; sau lọc vẫn thấy đỉnh R.
+  **Người dùng xác nhận 09/12 trên đồng hồ đã ráp: da khô đo nhiễu, làm ẩm da chỗ tiếp xúc thì đo OK.**
 - **Pin:** khi cắm USB, mạch sạc on-board đẩy ~4.1 V ra B+ ⇒ đo pin lúc cắm USB không phản ánh pin thật.
 - Timer 1 MHz, alarm 3333 → 300.03 Hz (sai 0.01%), ISR chỉ `vTaskNotifyGiveFromISR`, đọc ADC trong task: 0 mẫu lỡ.
 - **HWCDC nhận:** bộ đệm RX mặc định 256 B → rớt byte khi máy tính gửi khối lớn (replay 18 KB). Đã đặt
