@@ -34,6 +34,8 @@ Dự án nghiên cứu KHKT học sinh, **KHÔNG phải thiết bị y tế**. G
   gây bậc nền gấp ~20 lần mạch. `ppg_beats.c`: bỏ khối 1 s cử động, tìm nhịp 2 cách (đỉnh / sườn lên) giữ cách
   đều hơn, cảnh báo theo CV bền (MAD) > 0.09. Lấy dữ liệu thô: lệnh Serial `PPG` rồi `PPGRAW`.
   Dữ liệu thô của người dùng là dữ liệu sức khoẻ cá nhân – KHÔNG commit (repo công khai).
+- **Ngủ sâu sau khi đã bật BLE/WiFi:** ngủ thẳng -> treo (task WDT); `NimBLEDevice::deinit` rồi ghi flash -> panic
+  (đo 09/12). Giờ ngủ qua `esp_restart()` + cờ RTC, đầu `setup()` ngủ ngay (`sleep_via_restart`). Thử: lệnh Serial `SLEEPTEST`.
 - **Serial gửi khối lớn** (LOG): TxTimeout=0 nên đầy bộ đệm là rớt byte – phải chờ `availableForWrite()`.
 - **USB detect (GPIO10)** khi chạy pin: chưa đo được (người dùng báo rút sạc vẫn "Rút sạc để đo") – xem nhật ký
   dòng `DO tu choi: USB`.

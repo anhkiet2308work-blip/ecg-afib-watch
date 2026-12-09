@@ -105,6 +105,7 @@ static void handle(char *line)
         dlog_crumb("thu crash (lenh CRASH)");
         abort();
     }
+    if (!strcmp(line, "SLEEPTEST")) { if (s_hooks.sleep_test) s_hooks.sleep_test(); return; }
     if (!strcmp(line, "SLEEP")) { if (s_hooks.sleep_now) s_hooks.sleep_now(); return; }
     if (!strcmp(line, "LOG")) {
         // HWCDC đặt TxTimeout=0 (không kẹt khi rút cáp) -> đầy bộ đệm là RỚT byte. Gửi khối lớn phải tự chờ chỗ trống.

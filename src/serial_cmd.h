@@ -24,6 +24,7 @@ struct SerialHooks {
     void (*sleep_now)();
     void (*simulate)(int idx);
     void (*ota)(bool install);
+    void (*sleep_test)();       // thử đường ngủ sâu thật (bỏ qua USB), tự thức sau 10 s
 };
 
 void serial_cmd_init(float *buf, float *work, const SerialHooks &hooks);

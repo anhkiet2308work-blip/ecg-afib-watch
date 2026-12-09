@@ -68,6 +68,8 @@ static void ppg_now();
 static void wifi_saved();
 static void simulate(int idx);
 
+static bool g_radio_used = false;   // đã bật BLE/WiFi trong lần thức này -> ngủ phải qua khởi động lại
+
 static void screen(bool on)
 {
     if (g_ui_ok && on != g_screen_on) ui_power(on);
@@ -75,6 +77,7 @@ static void screen(bool on)
 #if FEATURE_BLE
     if (on) {
         if (getCpuFrequencyMhz() < 160) setCpuFrequencyMhz(240);
+        g_radio_used = true;
         ble_init(BleHooks{start_measure, open_portal, do_ota, ppg_now, wifi_saved, simulate}, g_buf, g_work);
     }
 #endif
@@ -94,6 +97,7 @@ static bool busy() { return g_state == ST_MEASURE; }
 // ---------- Trạng thái mạng/OTA -> BLE + Serial + nhật ký + màn hình ----------
 static void net_status(const char *stage, int pct, const char *detail)
 {
+    g_radio_used = true;
     char js[160];
     snprintf(js, sizeof(js), "{\"fw\":\"%s\",\"wifi\":%d,\"stage\":\"%s\",\"pct\":%d,\"detail\":\"%s\"}",
              FW_VERSION, net_wifi_configured(), stage, pct, detail);
@@ -345,6 +349,39 @@ static void run_ppg_check(bool interactive)
 static void serial_ppg() { run_ppg_check(true); }
 static void ppg_now() { if (!busy()) run_ppg_check(true); }
 
+// Vào ngủ sâu qua 1 lần khởi động lại: đặt cờ trong RAM RTC -> esp_restart() -> đầu setup() thấy cờ thì ngủ
+// ngay, TRƯỚC khi bật BLE/WiFi. Lý do (đo thật 09/12): ngủ sâu thẳng khi BLE đang chạy -> treo (task watchdog);
+// tắt NimBLE (deinit) rồi ghi flash -> crash (panic). Khởi động lại là cách sạch nhất để tắt mọi thứ.
+#define SLEEP_REQ_MAGIC 0x534C5050u
+static RTC_NOINIT_ATTR uint32_t g_sleep_req;        // = SLEEP_REQ_MAGIC: lần khởi động tới phải ngủ ngay
+static RTC_NOINIT_ATTR uint32_t g_sleep_timer_s;
+
+static void sleep_via_restart(uint32_t timer_s)
+{
+    dlog_crumb("ngu sau (qua khoi dong lai)");
+    dlog_flush();
+    g_sleep_timer_s = timer_s;
+    g_sleep_req = SLEEP_REQ_MAGIC;
+    esp_restart();
+}
+
+// Gọi ĐẦU TIÊN trong setup(): nếu có yêu cầu ngủ thì ngủ luôn (chưa bật gì cả).
+static void sleep_if_requested()
+{
+    if (esp_reset_reason() != ESP_RST_SW || g_sleep_req != SLEEP_REQ_MAGIC) { g_sleep_req = 0; return; }
+    g_sleep_req = 0;
+    pinMode(PIN_ECG_SDN, OUTPUT);
+    power_deep_sleep(g_sleep_timer_s);
+}
+
+static void sleep_test()
+{
+    screen(true);                    // bật BLE như khi dùng thật
+    dlog("SLEEPTEST: ngu 10 s qua khoi dong lai (ble=%d)", ble_connected());
+    screen(false);
+    sleep_via_restart(10);
+}
+
 static void go_sleep()
 {
     if (net_portal_active()) net_portal_stop();
@@ -355,14 +392,10 @@ static void go_sleep()
     ui_set_sim(false);
     dlog_flush();
     if (power_usb_present()) { enter(ST_SCREEN_OFF); return; }   // giữ USB cho máy tính
-#if FEATURE_BLE
-    bool had_ble = ble_connected();
-    ble_shutdown();
-    if (had_ble) { dlog("NGU: da ngat BLE"); dlog_flush(); }
-#endif
+    uint32_t timer_s = MONITOR_ENABLED ? MONITOR_PERIOD_S : 0;
+    if (g_radio_used) sleep_via_restart(timer_s);
     dlog_crumb("ngu sau");
-    Serial.flush();
-    power_deep_sleep(MONITOR_ENABLED ? MONITOR_PERIOD_S : 0);
+    power_deep_sleep(timer_s);       // thức nền (đo PPG) không bật BLE/WiFi: ngủ thẳng
 }
 
 static void show_idle()
@@ -459,6 +492,7 @@ static void confirm_firmware()
 
 void setup()
 {
+    sleep_if_requested();           // xem sleep_via_restart()
     Serial.setTxTimeoutMs(0);       // bài học test phần cứng: không chặn khi chưa có máy tính
     Serial.setRxBufferSize(SERIAL_RX_BUF);   // mặc định 256 B -> rớt byte khi nhận khối replay 18 KB
     Serial.begin(SERIAL_BAUD);
@@ -473,7 +507,7 @@ void setup()
     g_ui_ok = ui_init();
     bool ppg_ok = ppg_init();       // đặt MAX30102 về shutdown ngay
     net_set_status_cb(net_status);
-    serial_cmd_init(g_buf, g_work, SerialHooks{serial_measure, serial_ppg, go_sleep, simulate, serial_ota});
+    serial_cmd_init(g_buf, g_work, SerialHooks{serial_measure, serial_ppg, go_sleep, simulate, serial_ota, sleep_test});
     Serial.printf("{\"type\":\"boot\",\"fw\":\"%s\",\"boot\":%lu,\"oled\":%d,\"ppg\":%d,\"wake\":%d}\n",
                   FW_VERSION, (unsigned long)g_boot_count, g_ui_ok, ppg_ok, power_wake_reason());
     if (!g_ui_ok || !ppg_ok) dlog("LOI phan cung: oled=%d ppg=%d", g_ui_ok, ppg_ok);

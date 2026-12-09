@@ -54,7 +54,6 @@ void ble_init(const BleHooks &hooks, float *buf, float *work);
 void ble_status(const char *json);                 // cập nhật + notify đặc tính trạng thái
 void ble_poll();                                   // gọi trong loop(): xử lý lệnh, replay
 bool ble_connected();
-void ble_shutdown();                               // gọi trước khi ngủ sâu
 void ble_publish_result(const AnalysisResult &r);
 void ble_publish_hr(float bpm);
 void ble_set_battery(int pct);
