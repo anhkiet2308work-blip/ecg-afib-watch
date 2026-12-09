@@ -36,3 +36,12 @@ gh release create v0.5.1 release/firmware.bin release/manifest.json --repo owner
 - `pio test -e native` pass, `tools/replay.py` trên board ≥ 99 % nhãn trùng.
 - Nạp thử bản mới qua USB lên 1 đồng hồ, chạy T1–T5 (`docs/test_procedures.md`).
 - Sau khi OTA: xem nhật ký có dòng `OTA firmware x.y.z khoi dong on -> da xac nhan`.
+
+## Bài học (09/12/2026, đo trên đồng hồ thật)
+- **Không thay (`--clobber`) file của bản đã phát hành.** GitHub đệm `releases/latest/download/manifest.json`
+  vài phút ⇒ đồng hồ đọc manifest cũ + firmware mới ⇒ "Lỗi tải firmware" (sai kích thước). Sửa gì thì tăng
+  phiên bản và tạo release mới.
+- Sau khi tạo release mới, `latest` có thể vẫn trỏ bản trước vài phút ⇒ đồng hồ báo "Đã là bản mới nhất".
+- TLS phải cấp phát ở PSRAM (`mbedtls_platform_set_calloc_free` trong `net.cpp`): bật BLE + WiFi chỉ còn ~53 KB RAM
+  trong ⇒ "SSL - Memory allocation failed".
+- Nhật ký ghi từng bước tải: `OTA manifest buocN <host> -> <mã HTTP> <ms> heap=...`.

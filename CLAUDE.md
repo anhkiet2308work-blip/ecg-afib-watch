@@ -34,6 +34,7 @@ Dự án nghiên cứu KHKT học sinh, **KHÔNG phải thiết bị y tế**. G
   dòng `DO tu choi: USB`.
 
 ## Phân vùng / OTA / app (Phase 8–9)
+- OTA: TLS dùng PSRAM (thiếu RAM khi bật BLE+WiFi); KHÔNG `--clobber` file release cũ (GitHub đệm manifest) – xem `docs/ota_release.md`.
 - Phân vùng `min_spiffs.csv` (2 ô app × 1.9 MB + LittleFS 128 KB cho nhật ký). Đổi lại phải nạp USB.
 - OTA ký ECDSA: khoá riêng ở `%USERPROFILE%\.ecg_watch\` – KHÔNG commit. Xem `docs/ota_release.md`.
 - App Flutter ở `app/`. BLE dùng `flutter_reactive_ble` (BSD). KHÔNG dùng `flutter_blue_plus` 2.x: giấy phép mới
