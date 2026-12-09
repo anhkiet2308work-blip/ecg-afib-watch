@@ -1,0 +1,16 @@
+#pragma once
+// ppg – driver MAX30102 tối giản (đọc thanh ghi trực tiếp) + tìm nhịp từ tín hiệu IR.
+#include <Arduino.h>
+
+struct PpgResult {
+    bool  ok;           // đủ dữ liệu và có ngón tay
+    bool  finger;
+    int   n_beats;
+    float hr_bpm;
+    float ibi_cv;       // hệ số biến thiên khoảng nhịp (độ không đều)
+};
+
+bool ppg_init();               // kiểm tra PART_ID, đặt chế độ shutdown
+void ppg_shutdown();           // tắt LED, tiêu thụ ~0.7 µA
+// Đo PPG trong seconds giây (chặn), gọi cb(ir) mỗi mẫu nếu khác null (để vẽ). Tự shutdown sau đo.
+PpgResult ppg_measure(int seconds, void (*cb)(uint32_t ir) = nullptr);
