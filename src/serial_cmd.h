@@ -11,6 +11,10 @@
 //    TIME <unix_epoch>    -> đặt giờ (giờ địa phương, đã cộng múi giờ)
 //    PPG                  -> đo PPG 30 s, in JSON
 //    SLEEP                -> ngủ sâu ngay
+//    LOG / LOGCLR         -> in toàn bộ nhật ký (kết thúc bằng dòng "#END LOG <byte>") / xoá nhật ký
+//    SIM <i>              -> GIẢ LẬP: phát lại bản ghi mẫu i như đang đo (SIM ? = liệt kê)
+//    OTA <0|1>            -> kiểm tra (0) / cài (1) bản cập nhật qua WiFi đã lưu
+//    WIFI <ssid>	<pass>  -> lưu WiFi (dùng khi cài đặt qua cáp)
 #include <Arduino.h>
 #include "analysis.h"
 
@@ -18,6 +22,8 @@ struct SerialHooks {
     void (*start_measure)();
     void (*run_ppg)();
     void (*sleep_now)();
+    void (*simulate)(int idx);
+    void (*ota)(bool install);
 };
 
 void serial_cmd_init(float *buf, float *work, const SerialHooks &hooks);

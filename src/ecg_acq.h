@@ -19,6 +19,9 @@ struct EcgAcqStatus {
 void  ecg_acq_init();
 // Bật AD8232, chờ ổn định ECG_SETTLE_MS rồi ghi ECG_RECORD_S giây vào buf (mV, float).
 void  ecg_acq_start(float *buf);
+// GIẢ LẬP (demo): phát lại bản ghi int16 ở đúng 300 Hz thay cho ADC; bỏ pha ổn định, không bật AD8232.
+void  ecg_acq_start_sim(float *buf, const int16_t *sig, uint32_t n);
+bool  ecg_acq_is_sim();
 void  ecg_acq_stop();                 // dừng sớm (huỷ), tắt AD8232
 EcgAcqStatus ecg_acq_status();
 // Lấy mẫu đã lọc mới nhất cho hiển thị (vòng đệm). Trả về số mẫu chép.

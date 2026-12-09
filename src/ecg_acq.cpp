@@ -18,6 +18,9 @@ static volatile EcgAcqStatus s_st;
 static volatile bool s_run = false;
 static uint32_t s_settle_left = 0;
 static uint32_t s_t_first = 0, s_t_last = 0;
+// Giả lập: phát lại bản ghi có sẵn thay cho ADC (cùng nhịp timer 300 Hz)
+static const int16_t *s_sim = nullptr;
+static uint32_t s_sim_n = 0, s_sim_i = 0;
 
 // Vòng đệm tín hiệu đã lọc cho màn hình (đọc từ task UI)
 #define DISP_N 256
@@ -45,11 +48,20 @@ static void sample_task(void *)
         if (!s_run) continue;
         if (pending > 1) s_st.missed += pending - 1;
 
-        // Đọc ADC (trung bình ECG_OVERSAMPLE lần)
-        uint32_t acc = 0;
-        for (int i = 0; i < ECG_OVERSAMPLE; i++) acc += analogReadMilliVolts(PIN_ECG_OUT);
-        float mv = (float)acc / ECG_OVERSAMPLE;
-        bool lo = ecg_lead_off();
+        float mv;
+        bool lo;
+        if (s_sim) {
+            // Giả lập: lấy mẫu kế tiếp của bản ghi, không có hở điện cực
+            mv = (float)s_sim[s_sim_i < s_sim_n ? s_sim_i : s_sim_n - 1];
+            s_sim_i++;
+            lo = false;
+        } else {
+            // Đọc ADC (trung bình ECG_OVERSAMPLE lần)
+            uint32_t acc = 0;
+            for (int i = 0; i < ECG_OVERSAMPLE; i++) acc += analogReadMilliVolts(PIN_ECG_OUT);
+            mv = (float)acc / ECG_OVERSAMPLE;
+            lo = ecg_lead_off();
+        }
         s_st.lead_off_now = lo;
         s_st.lead_off_run_ms = lo ? s_st.lead_off_run_ms + 1000 / ECG_FS_HZ_FW : 0;
 
@@ -70,7 +82,7 @@ static void sample_task(void *)
         s_t_last = now;
         s_buf[s_st.n] = mv;
         if (lo) s_st.lead_off++;
-        if (mv < ECG_RAIL_LOW_MV || mv > ECG_RAIL_HIGH_MV) s_st.saturated++;
+        if (!s_sim && (mv < ECG_RAIL_LOW_MV || mv > ECG_RAIL_HIGH_MV)) s_st.saturated++;
         s_st.n++;
         if (s_st.n >= ECG_N_SAMPLES) {
             s_st.fs_measured = (s_st.n - 1) * 1e6f / (float)(s_t_last - s_t_first);
@@ -95,9 +107,38 @@ void ecg_acq_init()
                                 ECG_SAMPLE_TASK_CORE);
 }
 
+static void timer_go()
+{
+    bool fresh = !s_timer;
+    if (fresh) {
+        s_timer = timerBegin(ECG_TIMER_HZ);          // core 3.x: timerBegin đã tự chạy timer
+        timerAttachInterrupt(s_timer, &on_timer);
+    }
+    timerAlarm(s_timer, ECG_TIMER_TICKS, true, 0);
+    timerRestart(s_timer);
+    if (!fresh) timerStart(s_timer);                 // các lần sau: chạy lại sau timerStop()
+}
+
+void ecg_acq_start_sim(float *buf, const int16_t *sig, uint32_t n)
+{
+    s_buf = buf;
+    s_sim = sig; s_sim_n = n; s_sim_i = 0;
+    s_st.n = s_st.lead_off = s_st.saturated = s_st.missed = s_st.lead_off_run_ms = 0;
+    s_st.fs_measured = 0;
+    s_st.lead_off_now = false;
+    s_settle_left = 0;
+    s_disp_init = false;
+    s_st.phase = ACQ_RECORD;                 // bản ghi đã ổn định sẵn -> ghi ngay, mẫu i vào buf[i]
+    s_run = true;
+    timer_go();                              // AD8232 vẫn tắt
+}
+
+bool ecg_acq_is_sim() { return s_sim != nullptr; }
+
 void ecg_acq_start(float *buf)
 {
     s_buf = buf;
+    s_sim = nullptr;
     s_st.phase = ACQ_SETTLE;
     s_st.n = s_st.lead_off = s_st.saturated = s_st.missed = s_st.lead_off_run_ms = 0;
     s_st.fs_measured = 0;
@@ -105,13 +146,7 @@ void ecg_acq_start(float *buf)
     s_disp_init = false;
     digitalWrite(PIN_ECG_SDN, HIGH);         // bật AD8232
     s_run = true;
-    if (!s_timer) {
-        s_timer = timerBegin(ECG_TIMER_HZ);
-        timerAttachInterrupt(s_timer, &on_timer);
-    }
-    timerAlarm(s_timer, ECG_TIMER_TICKS, true, 0);
-    timerRestart(s_timer);
-    timerStart(s_timer);
+    timer_go();
 }
 
 void ecg_acq_stop()

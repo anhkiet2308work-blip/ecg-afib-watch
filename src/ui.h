@@ -11,3 +11,5 @@ void ui_measure(const float *wave, int n, int secs_left, bool settle, bool lead_
 void ui_result(int label, float hr_bpm, float p_af);
 void ui_ppg_alert(float hr_bpm);
 void ui_progress(const char *title, int pct);
+void ui_set_sim(bool on);                      // bật nhãn "GIA LAP" trên màn đo + kết quả
+void ui_portal(const char *ssid, const char *pass);

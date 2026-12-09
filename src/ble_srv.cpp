@@ -6,15 +6,23 @@
 #include <NimBLEDevice.h>
 #include <sys/time.h>
 #include "config.h"
+#include "store.h"
+#include "dlog.h"
 
 static NimBLEServer *s_srv = nullptr;
-static NimBLECharacteristic *c_bat, *c_hr, *c_ecg, *c_res, *c_cmd;
+static NimBLECharacteristic *c_bat, *c_hr, *c_ecg, *c_res, *c_cmd, *c_status, *c_hist, *c_wifi, *c_log;
 static volatile bool s_connected = false;
 static volatile uint16_t s_conn = 0xFFFF;
-static void (*s_start_measure)() = nullptr;
+static BleHooks s_hooks = {};
 static float *s_buf = nullptr, *s_work = nullptr;
 
 static volatile bool s_req_measure = false;
+static volatile bool s_req_portal = false, s_req_hist = false, s_req_hist_clear = false;
+static volatile bool s_req_ppg = false, s_req_wifi_forget = false, s_req_log = false, s_req_log_clear = false;
+static volatile int s_req_sim = -1;
+static volatile int8_t s_req_ota = -1;      // -1 không, 0 kiểm tra, 1 cài
+static volatile bool s_wifi_pending = false;
+static char s_wifi_ssid[33], s_wifi_pass[65];
 static volatile int  s_replay_n = 0;        // số mẫu replay mong đợi
 static volatile int  s_replay_got = 0;
 static volatile bool s_replay_ready = false;
@@ -59,16 +67,45 @@ class CmdCb : public NimBLECharacteristicCallbacks {
                     settimeofday(&tv, nullptr);
                 }
                 break;
+            case 0x05: s_req_portal = true; break;
+            case 0x07: s_req_ota = (len >= 2 && d[1]) ? 1 : 0; break;
+            case 0x08: s_req_hist = true; break;
+            case 0x09: s_req_hist_clear = true; break;
+            case 0x0A: s_req_ppg = true; break;
+            case 0x0B: s_req_wifi_forget = true; break;
+            case 0x0C: s_req_log = true; break;
+            case 0x0D: s_req_log_clear = true; break;
+            case 0x0E: if (len >= 2) s_req_sim = d[1]; break;
         }
     }
 };
 
-void ble_init(void (*start_measure)(), float *buf, float *work)
+// Ghi WiFi: chỉ nhận khi liên kết đã mã hoá (WRITE_ENC); kiểm độ dài rồi giao cho loop()
+class WifiCb : public NimBLECharacteristicCallbacks {
+    void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
+        NimBLEAttValue v = c->getValue();
+        const uint8_t *d = v.data();
+        size_t len = v.size();
+        if (len < 2) return;
+        size_t ls = d[0];
+        if (ls < 1 || ls > 32 || 1 + ls + 1 > len) return;
+        size_t lp = d[1 + ls];
+        if (lp > 64 || (lp > 0 && lp < 8) || 2 + ls + lp != len) return;
+        memcpy(s_wifi_ssid, d + 1, ls); s_wifi_ssid[ls] = 0;
+        memcpy(s_wifi_pass, d + 2 + ls, lp); s_wifi_pass[lp] = 0;
+        s_wifi_pending = true;
+    }
+};
+
+void ble_init(const BleHooks &hooks, float *buf, float *work)
 {
     if (s_inited) return;
-    s_start_measure = start_measure; s_buf = buf; s_work = work;
+    s_hooks = hooks; s_buf = buf; s_work = work;
     NimBLEDevice::init(BLE_DEVICE_NAME);
     NimBLEDevice::setMTU(247);
+    // Ghép đôi "Just Works" + LE Secure Connections + lưu khoá (bond): đủ chống nghe lén mật khẩu WiFi
+    NimBLEDevice::setSecurityAuth(true, false, true);
+    NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
     s_srv = NimBLEDevice::createServer();
     s_srv->setCallbacks(new SrvCb());
 
@@ -84,6 +121,12 @@ void ble_init(void (*start_measure)(), float *buf, float *work)
     c_res = svc->createCharacteristic(BLE_RESULT_UUID, NIMBLE_PROPERTY::NOTIFY | NIMBLE_PROPERTY::READ);
     c_cmd = svc->createCharacteristic(BLE_CMD_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
     c_cmd->setCallbacks(new CmdCb());
+    c_status = svc->createCharacteristic(BLE_STATUS_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+    c_status->setValue("{\"fw\":\"" FW_VERSION "\"}");
+    c_hist = svc->createCharacteristic(BLE_HIST_UUID, NIMBLE_PROPERTY::NOTIFY);
+    c_wifi = svc->createCharacteristic(BLE_WIFI_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC);
+    c_wifi->setCallbacks(new WifiCb());
+    c_log = svc->createCharacteristic(BLE_LOG_UUID, NIMBLE_PROPERTY::NOTIFY);
 
     bat->start(); hr->start(); svc->start();
     NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
@@ -95,6 +138,68 @@ void ble_init(void (*start_measure)(), float *buf, float *work)
 }
 
 bool ble_connected() { return s_connected; }
+
+void ble_status(const char *json)
+{
+    if (!s_inited) return;
+    c_status->setValue((const uint8_t *)json, strlen(json));
+    if (s_connected) c_status->notify();
+}
+
+// Gửi nhật ký: cắt thành gói vừa MTU, mỗi gói [u16 seq][văn bản]
+struct LogTx { uint16_t seq; uint32_t total; uint8_t pk[244]; size_t fill; size_t cap; };
+static void log_send_pk(LogTx *t)
+{
+    if (!t->fill) return;
+    t->pk[0] = t->seq & 0xFF; t->pk[1] = t->seq >> 8; t->seq++;
+    c_log->setValue(t->pk, 2 + t->fill); c_log->notify();
+    t->fill = 0;
+    delay(8);
+}
+static void log_sink(const uint8_t *d, size_t n, void *ctx)
+{
+    LogTx *t = (LogTx *)ctx;
+    while (n && s_connected) {
+        size_t k = min(n, t->cap - t->fill);
+        memcpy(t->pk + 2 + t->fill, d, k);
+        t->fill += k; d += k; n -= k; t->total += k;
+        if (t->fill == t->cap) log_send_pk(t);
+    }
+}
+static void send_log()
+{
+    static LogTx t;
+    uint16_t mtu = s_srv->getPeerMTU(s_conn);
+    t.seq = 0; t.total = 0; t.fill = 0;
+    t.cap = (mtu > 10 ? mtu - 3 - 2 : 18);
+    if (t.cap > sizeof(t.pk) - 2) t.cap = sizeof(t.pk) - 2;
+    dlog_dump(log_sink, &t);
+    log_send_pk(&t);
+    uint8_t end[6] = {0xFF, 0xFF, (uint8_t)t.total, (uint8_t)(t.total >> 8), (uint8_t)(t.total >> 16),
+                      (uint8_t)(t.total >> 24)};
+    c_log->setValue(end, 6); c_log->notify();
+}
+
+// Gửi lịch sử: mỗi bản ghi 1 notify; nghỉ ngắn để không tràn hàng đợi của NimBLE
+static void send_history()
+{
+    static HistEcg e[HIST_ECG_N];
+    static HistPpg p[HIST_PPG_N];
+    int ne = store_get_ecg(e, HIST_ECG_N), np = store_get_ppg(p, HIST_PPG_N);
+    uint8_t pk[3 + sizeof(HistEcg)];
+    for (int i = 0; i < ne && s_connected; i++) {
+        pk[0] = 1; pk[1] = i & 0xFF; pk[2] = i >> 8;
+        memcpy(pk + 3, &e[i], sizeof(HistEcg));
+        c_hist->setValue(pk, 3 + sizeof(HistEcg)); c_hist->notify(); delay(8);
+    }
+    for (int i = 0; i < np && s_connected; i++) {
+        pk[0] = 2; pk[1] = i & 0xFF; pk[2] = i >> 8;
+        memcpy(pk + 3, &p[i], sizeof(HistPpg));
+        c_hist->setValue(pk, 3 + sizeof(HistPpg)); c_hist->notify(); delay(8);
+    }
+    uint8_t end[5] = {0xFF, (uint8_t)(ne & 0xFF), (uint8_t)(ne >> 8), (uint8_t)(np & 0xFF), (uint8_t)(np >> 8)};
+    c_hist->setValue(end, 5); c_hist->notify();
+}
 
 void ble_set_battery(int pct)
 {
@@ -154,7 +259,22 @@ void ble_stream_samples(const float *buf, uint32_t n)
 void ble_poll()
 {
     if (!s_inited) return;
-    if (s_req_measure) { s_req_measure = false; ble_stream_reset(); if (s_start_measure) s_start_measure(); }
+    if (s_req_measure) { s_req_measure = false; ble_stream_reset(); if (s_hooks.start_measure) s_hooks.start_measure(); }
+    if (s_wifi_pending) {
+        s_wifi_pending = false;
+        store_wifi_set(s_wifi_ssid, s_wifi_pass);
+        memset(s_wifi_pass, 0, sizeof(s_wifi_pass));
+        if (s_hooks.wifi_saved) s_hooks.wifi_saved();
+    }
+    if (s_req_wifi_forget) { s_req_wifi_forget = false; store_wifi_clear(); ble_status("{\"stage\":\"wifi_forgot\"}"); }
+    if (s_req_portal) { s_req_portal = false; if (s_hooks.open_portal) s_hooks.open_portal(); }
+    if (s_req_ota >= 0) { bool inst = s_req_ota == 1; s_req_ota = -1; if (s_hooks.ota) s_hooks.ota(inst); }
+    if (s_req_ppg) { s_req_ppg = false; if (s_hooks.ppg_now) s_hooks.ppg_now(); }
+    if (s_req_hist_clear) { s_req_hist_clear = false; store_clear_history(); }
+    if (s_req_hist) { s_req_hist = false; send_history(); }
+    if (s_req_log_clear) { s_req_log_clear = false; dlog_clear(); }
+    if (s_req_log) { s_req_log = false; send_log(); }
+    if (s_req_sim >= 0) { int i = s_req_sim; s_req_sim = -1; if (s_hooks.simulate) s_hooks.simulate(i); }
     if (s_replay_ready) {
         s_replay_ready = false;
         int n = s_replay_got;

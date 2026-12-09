@@ -1,5 +1,8 @@
 // serial_cmd.cpp – xem mô tả giao thức trong serial_cmd.h
 #include "serial_cmd.h"
+#include "dlog.h"
+#include "store.h"
+#include "sim_signals.h"
 #include <sys/time.h>
 #include "config.h"
 #include "model_meta.h"
@@ -87,6 +90,29 @@ static void handle(char *line)
     }
     if (!strcmp(line, "PPG")) { if (s_hooks.run_ppg) s_hooks.run_ppg(); return; }
     if (!strcmp(line, "SLEEP")) { if (s_hooks.sleep_now) s_hooks.sleep_now(); return; }
+    if (!strcmp(line, "LOG")) {
+        dlog_dump([](const uint8_t *d, size_t n, void *) { Serial.write(d, n); }, nullptr);
+        Serial.printf("\n#END LOG %u\n", (unsigned)dlog_size());
+        return;
+    }
+    if (!strcmp(line, "LOGCLR")) { dlog_clear(); Serial.println("OK"); return; }
+    if (!strcmp(line, "SIM ?")) {
+        for (int i = 0; i < SIM_N_SIGNALS; i++)
+            Serial.printf("{\"type\":\"sim\",\"i\":%d,\"name\":\"%s\",\"record\":\"%s\",\"expected\":%d}\n", i,
+                          SIM_SIGNALS[i].name, SIM_SIGNALS[i].record, SIM_SIGNALS[i].expected);
+        return;
+    }
+    if (!strncmp(line, "SIM ", 4)) { if (s_hooks.simulate) s_hooks.simulate(atoi(line + 4)); return; }
+    if (!strncmp(line, "OTA ", 4)) { if (s_hooks.ota) s_hooks.ota(atoi(line + 4) != 0); return; }
+    if (!strncmp(line, "WIFI ", 5)) {
+        char *tab = strchr(line + 5, '\t');
+        if (!tab) { Serial.println("ERR WIFI <ssid><TAB><pass>"); return; }
+        *tab = 0;
+        store_wifi_set(line + 5, tab + 1);
+        dlog("WIFI luu qua Serial ssid=%s", line + 5);
+        Serial.println("OK");
+        return;
+    }
     Serial.printf("{\"type\":\"error\",\"msg\":\"lenh khong hop le: %s\"}\n", line);
 }
 

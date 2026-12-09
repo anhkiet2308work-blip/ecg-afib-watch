@@ -12,6 +12,9 @@ static U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 static const uint8_t *FONT_VI = u8g2_font_unifont_t_vietnamese2;   // 16 px, có dấu tiếng Việt
 static const uint8_t *FONT_SMALL = u8g2_font_6x10_tf;
 static const uint8_t *FONT_BIG = u8g2_font_logisoso24_tn;
+static bool s_sim = false;   // đang GIẢ LẬP -> luôn ghi rõ trên màn hình
+
+void ui_set_sim(bool on) { s_sim = on; }
 
 bool ui_init()
 {
@@ -74,6 +77,7 @@ void ui_measure(const float *wave, int n, int secs_left, bool settle, bool lead_
     u8g2.setFont(FONT_SMALL);
     char b[24];
     if (settle) snprintf(b, sizeof(b), "On dinh... %ds", secs_left);
+    else if (s_sim) snprintf(b, sizeof(b), "GIA LAP  %2ds", secs_left);
     else snprintf(b, sizeof(b), "Dang do  %2ds", secs_left);
     u8g2.drawStr(0, 8, b);
     if (lead_off) {
@@ -112,8 +116,23 @@ void ui_result(int label, float hr, float p_af)
         char b[24]; snprintf(b, sizeof(b), "Nhip tim: %.0f bpm", hr);
         int w = u8g2.getStrWidth(b);
         u8g2.drawStr((128 - w) / 2, 50, b);
-        u8g2.drawStr(4, 63, "Khong phai thiet bi y te");
     }
+    u8g2.setFont(FONT_SMALL);
+    u8g2.drawStr(4, 63, s_sim ? "GIA LAP - du lieu mau" : "Khong phai thiet bi y te");
+    u8g2.sendBuffer();
+}
+
+void ui_portal(const char *ssid, const char *pass)
+{
+    u8g2.clearBuffer();
+    u8g2.setFont(FONT_VI);
+    center_utf8(14, "Phát WiFi cài đặt");
+    u8g2.setFont(FONT_SMALL);
+    char b[40];
+    snprintf(b, sizeof(b), "WiFi: %s", ssid);  u8g2.drawStr(0, 30, b);
+    snprintf(b, sizeof(b), "MK:   %s", pass);  u8g2.drawStr(0, 42, b);
+    u8g2.drawStr(0, 54, "Vao 192.168.4.1");
+    u8g2.drawStr(0, 64, "Bam nut de thoat");
     u8g2.sendBuffer();
 }
 

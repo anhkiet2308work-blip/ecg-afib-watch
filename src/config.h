@@ -5,7 +5,7 @@
 //   luật an toàn: lib/watch_logic/src/watch_logic.h; model: lib/model/model_meta.h)
 // =====================================================================
 
-#define FW_VERSION      "0.4.0"
+#define FW_VERSION      "0.5.0"
 
 // ---------- Gán chân (đã chốt, KHÔNG tự đổi) ----------
 #define PIN_ECG_OUT     4   // AD8232 OUTPUT (ADC1)
@@ -72,3 +72,31 @@
 // ---------- Serial ----------
 #define SERIAL_BAUD     115200
 #define REPLAY_TIMEOUT_MS 5000
+#define SERIAL_RX_BUF   20480   // > 2 × 9000 B: chứa trọn 1 khối replay (đã đo: 256 B mặc định -> mất dữ liệu)
+
+// ---------- WiFi / cài đặt / OTA (Phase 8) ----------
+#define BTN_PORTAL_HOLD_MS   5000    // giữ nút 5 s ở màn hình chờ -> phát WiFi cài đặt
+#define PORTAL_SSID_PREFIX   "ECG-Watch-"   // + 4 ký tự cuối MAC
+#define PORTAL_TIMEOUT_MS    300000  // tự tắt điểm phát sau 5 phút không ai dùng
+#define PORTAL_IP            192, 168, 4, 1
+#define WIFI_CONNECT_TIMEOUT_MS 15000
+#ifndef OTA_GH_REPO
+#define OTA_GH_REPO          "OWNER/ecg-afib-watch"   // đặt bằng build_flags khi đã có repo GitHub
+#endif
+#define OTA_MANIFEST_URL     "https://github.com/" OTA_GH_REPO "/releases/latest/download/manifest.json"
+#define OTA_MANIFEST_MAX     1024    // byte
+#define OTA_MIN_VBAT_V       3.70f   // không cập nhật khi pin yếu (trừ khi cắm USB)
+#define OTA_HTTP_TIMEOUT_MS  15000
+#define OTA_SIGN_PREFIX      "ecgwatch-fw|"          // chuỗi ký = prefix + version|size|sha256
+
+// ---------- Lịch sử (NVS) ----------
+#define HIST_ECG_N           30      // 30 lần đo ECG gần nhất
+#define HIST_PPG_N           144     // 144 lần đo PPG nền (= 1 ngày với chu kỳ 10 phút)
+
+// ---------- Nhật ký sửa lỗi (dlog) ----------
+#define DLOG_RAM_BYTES   4096
+#define DLOG_LINE_MAX    200
+#define DLOG_FILE        "/log.txt"
+#define DLOG_FILE_OLD    "/log.old"
+#define DLOG_FILE_MAX    40000     // byte; vượt thì xoay vòng (giữ 1 file cũ) -> tối đa ~80 KB
+#define DLOG_FLUSH_MS    60000     // xả RAM xuống flash mỗi 60 s khi đang thức
