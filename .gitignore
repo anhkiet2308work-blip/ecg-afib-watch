@@ -10,3 +10,4 @@ __pycache__/
 ml/data/
 ml/cache/
 logs/
+tmp/

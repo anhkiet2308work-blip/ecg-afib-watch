@@ -7,7 +7,7 @@ Dự án nghiên cứu KHKT học sinh, **KHÔNG phải thiết bị y tế**. G
 - MCU: ESP32-S3 SuperMini, ESP32S3FH4R2 (flash 4MB QSPI, PSRAM 2MB QSPI), LED RGB GPIO48.
 - Chân: ECG OUT=4, BAT=5 (×2), SDN=6, MAX INT=7, SDA=8, SCL=9, USB_DET=10, NÚT=11, LO+=12, LO−=13.
 - Cấm dùng: GPIO0/3/45/46 (strapping), 19/20 (USB), ADC2. GPIO1/2 để trống.
-- I2C 100 kHz: OLED SSD1306 0x3C, MAX30102 0x57 (PART_ID 0x15).
+- I2C (test phần cứng 100 kHz, firmware 400 kHz – `I2C_FREQ_HZ`): OLED SSD1306 0x3C, MAX30102 0x57 (PART_ID 0x15).
 
 ## Build – RẤT QUAN TRỌNG
 - Flash **QIO, 4MB, PSRAM QSPI** (không bao giờ OPI/Octal), USB CDC On Boot.
@@ -33,7 +33,7 @@ Dự án nghiên cứu KHKT học sinh, **KHÔNG phải thiết bị y tế**. G
 - `lib/ecg_dsp`: C99 thuần, `float`, không malloc, không phụ thuộc Arduino. Python gọi đúng mã này qua ctypes.
 - Không cấp phát động trong vòng lấy mẫu; ISR ngắn, không gọi hàm chậm trong ISR.
 - Comment tiếng Việt ở các đoạn thuật toán chính.
-- `lib/model/` sinh tự động từ `ml/export_model.py` – không sửa tay.
+- `lib/model/` sinh tự động từ `ml/train.py` – không sửa tay.
 - Không commit dữ liệu thô (`ml/data/`), venv, `.pio/`.
 
 ## Cách làm việc
