@@ -18,6 +18,8 @@
 #include <Update.h>
 #include <mbedtls/sha256.h>
 #include <mbedtls/ecdsa.h>
+#include <mbedtls/platform.h>
+#include <esp_heap_caps.h>
 #include "config.h"
 #include "store.h"
 #include "power.h"
@@ -288,13 +290,41 @@ static bool ecdsa_ok(const uint8_t hash[32], const uint8_t sig[64])
     return ret == 0;
 }
 
-static void https_begin(HTTPClient &http, NetworkClientSecure &cli, const char *url)
+// GET qua HTTPS, tự đi theo chuyển hướng (GitHub: github.com -> .../download/vX -> release-assets...).
+// Mỗi bước dùng kết nối TLS mới và ghi nhật ký mã HTTP + thời gian để debug từ xa.
+// Trả về mã HTTP cuối (200 = luồng dữ liệu sẵn sàng trong http).
+static int https_get(HTTPClient &http, NetworkClientSecure &cli, const char *url0, const char *what)
 {
-    cli.setCACertBundle(x509_crt_bundle_start, x509_crt_bundle_end - x509_crt_bundle_start);
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);   // GitHub chuyển hướng sang máy chủ tệp
-    http.setTimeout(OTA_HTTP_TIMEOUT_MS);
-    http.setUserAgent("ecg-afib-watch/" FW_VERSION);
-    http.begin(cli, url);
+    static const char *hdrs[] = {"Location"};
+    String url = url0;
+    int code = -1;
+    for (int hop = 0; hop < 5; hop++) {
+        http.end(); cli.stop();
+        cli.setCACertBundle(x509_crt_bundle_start, x509_crt_bundle_end - x509_crt_bundle_start);
+        cli.setHandshakeTimeout(OTA_HTTP_TIMEOUT_MS / 1000);
+        http.setReuse(false);
+        http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+        http.setTimeout(OTA_HTTP_TIMEOUT_MS);
+        http.setConnectTimeout(OTA_HTTP_TIMEOUT_MS);
+        http.setUserAgent("ecg-afib-watch/" FW_VERSION);
+        http.collectHeaders(hdrs, 1);
+        uint32_t t0 = millis();
+        if (!http.begin(cli, url)) { dlog("OTA %s buoc%d begin loi", what, hop); return -1; }
+        code = http.GET();
+        const char *host_end = strchr(url.c_str() + 8, '/');
+        int host_len = host_end ? (int)(host_end - url.c_str() - 8) : 40;
+        dlog("OTA %s buoc%d %.*s -> %d (%s) %lums heap=%u", what, hop, host_len, url.c_str() + 8, code,
+             code < 0 ? http.errorToString(code).c_str() : "", (unsigned long)(millis() - t0),
+             (unsigned)ESP.getFreeHeap());
+        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+            String loc = http.header("Location");
+            if (!loc.startsWith("https://")) { dlog("OTA %s chuyen huong la", what); return -1; }
+            url = loc;
+            continue;
+        }
+        return code;
+    }
+    return code;
 }
 
 const char *net_ota_err_text(OtaResult r)
@@ -315,8 +345,19 @@ const char *net_ota_err_text(OtaResult r)
     return "Lỗi";
 }
 
+// Core build sẵn với CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC: TLS cần ~40 KB RAM trong chip, nhưng khi bật
+// BLE + WiFi chỉ còn ~53 KB -> "SSL - Memory allocation failed" (đo 09/12). Cho mbedTLS cấp phát ở
+// PSRAM (2 MB), hết PSRAM mới dùng RAM trong.
+static void *tls_calloc(size_t n, size_t size)
+{
+    return heap_caps_calloc_prefer(n, size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
+                                   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+
 static OtaResult ota_inner(bool install, char *new_version, size_t nv_len)
 {
+    static bool tls_psram = false;
+    if (!tls_psram && psramFound()) { mbedtls_platform_set_calloc_free(tls_calloc, heap_caps_free); tls_psram = true; }
     if (!power_usb_present() && power_battery_v() < OTA_MIN_VBAT_V) return OTA_ERR_BATTERY;
     if (!net_wifi_connect(WIFI_CONNECT_TIMEOUT_MS)) return OTA_ERR_NO_WIFI;
 
@@ -325,8 +366,7 @@ static OtaResult ota_inner(bool install, char *new_version, size_t nv_len)
     String js;
     {
         NetworkClientSecure cli; HTTPClient http;
-        https_begin(http, cli, OTA_MANIFEST_URL);
-        int code = http.GET();
+        int code = https_get(http, cli, OTA_MANIFEST_URL, "manifest");
         if (code != 200 || http.getSize() > OTA_MANIFEST_MAX) { http.end(); return OTA_ERR_HTTP; }
         js = http.getString();
         http.end();
@@ -354,8 +394,11 @@ static OtaResult ota_inner(bool install, char *new_version, size_t nv_len)
 
     // ---- 2. tải + ghi vào ô app còn lại, băm SHA256 song song ----
     NetworkClientSecure cli; HTTPClient http;
-    https_begin(http, cli, url);
-    if (http.GET() != 200 || http.getSize() != size) { http.end(); return OTA_ERR_DOWNLOAD; }
+    int code = https_get(http, cli, url, "firmware");
+    if (code != 200 || http.getSize() != size) {
+        dlog("OTA firmware code=%d size=%d mong=%ld", code, http.getSize(), size);
+        http.end(); return OTA_ERR_DOWNLOAD;
+    }
     if (!Update.begin(size, U_FLASH)) { http.end(); return OTA_ERR_FLASH; }
 
     mbedtls_sha256_context c; mbedtls_sha256_init(&c); mbedtls_sha256_starts(&c, 0);
