@@ -76,7 +76,7 @@ const float *ppg_last_raw(int *n) { *n = s_ir_n; return s_ir; }
 
 PpgResult ppg_measure(int seconds, void (*cb)(uint32_t ir))
 {
-    PpgResult r = {false, false, 0, 0, 0};
+    PpgResult r = {};
     if (!ppg_start()) { ppg_shutdown(); return r; }
     int n = 0, target = seconds * PPG_SPS;
     if (target > PPG_MAX_N) target = PPG_MAX_N;
@@ -108,6 +108,9 @@ PpgResult ppg_measure(int seconds, void (*cb)(uint32_t ir))
     r.n_beats = b.n_beats;
     r.hr_bpm = b.hr_bpm;
     r.ibi_cv = b.ibi_cv;
+    r.ibi_rcv = b.ibi_rcv;
+    r.art_s = b.art_s;
+    r.by_slope = b.by_slope;
     r.amp = b.amp;
     r.ok = b.ok;
     return r;

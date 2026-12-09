@@ -312,19 +312,19 @@ static void run_ppg_check(bool interactive)
         else snprintf(d, sizeof(d), "%s", r.finger ? "khong do duoc" : "khong thay tay");
         ppg_status("ppg_done", 100, d);
     }
-    Serial.printf("{\"type\":\"ppg\",\"ok\":%d,\"finger\":%d,\"beats\":%d,\"hr\":%.1f,\"cv\":%.3f}\n",
-                  r.ok, r.finger, r.n_beats, r.hr_bpm, r.ibi_cv);
-    bool abnormal = r.ok && wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats);
+    Serial.printf("{\"type\":\"ppg\",\"ok\":%d,\"finger\":%d,\"beats\":%d,\"hr\":%.1f,\"cv\":%.3f,\"rcv\":%.3f}\n",
+                  r.ok, r.finger, r.n_beats, r.hr_bpm, r.ibi_cv, r.ibi_rcv);
+    bool abnormal = r.ok && wl_ppg_alert(r.hr_bpm, r.ibi_rcv, r.n_beats);
     // Theo dõi nền: 1 lần bất thường có thể do cử động -> cần PPG_ALERT_CONSECUTIVE lần liên tiếp.
     // Người dùng chủ động đo thì báo ngay.
     g_ppg_abnormal_run = abnormal ? g_ppg_abnormal_run + 1 : 0;
     bool alert = abnormal && (interactive || g_ppg_abnormal_run >= PPG_ALERT_CONSECUTIVE);
     HistPpg h = {(uint32_t)time(nullptr), (uint8_t)(r.ok && r.hr_bpm < 255 ? r.hr_bpm + 0.5f : 0),
                  (uint8_t)((r.ok ? 1 : 0) | (r.finger ? 2 : 0) | (alert ? 4 : 0)),
-                 (uint16_t)(r.ibi_cv * 1000 > 65535 ? 65535 : r.ibi_cv * 1000)};
+                 (uint16_t)(r.ibi_rcv * 1000 > 65535 ? 65535 : r.ibi_rcv * 1000)};
     store_add_ppg(h);
-    dlog("PPG ok=%d ngon=%d ir=%lu bien_do=%.0f nhip=%d hr=%.0f cv=%.3f batthuong=%d(x%d) canhbao=%d usb_mv=%d vbat=%.2f", r.ok,
-         r.finger, (unsigned long)r.ir_mean, r.amp, r.n_beats, r.hr_bpm, r.ibi_cv, abnormal, g_ppg_abnormal_run, alert, power_usb_mv(),
+    dlog("PPG ok=%d ngon=%d ir=%lu bien_do=%.0f nhip=%d hr=%.0f cv=%.3f rcv=%.3f bo=%.0fs cach=%s batthuong=%d(x%d) canhbao=%d usb_mv=%d vbat=%.2f", r.ok,
+         r.finger, (unsigned long)r.ir_mean, r.amp, r.n_beats, r.hr_bpm, r.ibi_cv, r.ibi_rcv, r.art_s, r.by_slope ? "suon" : "dinh", abnormal, g_ppg_abnormal_run, alert, power_usb_mv(),
          power_battery_v());
 #if FEATURE_BLE
     if (r.ok) ble_publish_hr(r.hr_bpm);

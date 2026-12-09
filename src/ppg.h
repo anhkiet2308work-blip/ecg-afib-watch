@@ -7,7 +7,10 @@ struct PpgResult {
     bool  finger;
     int   n_beats;
     float hr_bpm;
-    float ibi_cv;       // hệ số biến thiên khoảng nhịp (độ không đều)
+    float ibi_cv;       // hệ số biến thiên khoảng nhịp (nhạy nhiễu – chỉ ghi nhật ký)
+    float art_s;        // số giây bị bỏ vì cử động
+    int   by_slope;     // 1 = tìm nhịp theo sườn lên
+    float ibi_rcv;      // CV bền (MAD/trung vị) – dùng để cảnh báo nhịp không đều
     float amp;          // biên độ AC (phân vị 90) – ghi nhật ký để đánh giá chất lượng đeo
     uint32_t ir_mean;   // mức IR trung bình (tiếp xúc da)
 };

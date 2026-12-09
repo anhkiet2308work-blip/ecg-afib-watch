@@ -12,7 +12,10 @@ extern "C" {
 /* ---- Ngưỡng an toàn ---- */
 #define WL_VBAT_MIN_V          3.40f   /* dưới mức này: pin yếu, không đo */
 #define WL_PPG_ALERT_BPM       120.0f  /* nhịp nghỉ > 120 bpm -> nhắc đo ECG */
-#define WL_PPG_ALERT_CV        0.15f   /* CV của khoảng nhịp PPG > 0.15 -> nhịp không đều */
+#define WL_PPG_ALERT_CV        0.09f   /* CV BỀN (MAD/trung vị) khoảng nhịp PPG > 0.09 -> nhịp không đều.
+                                          09/12: ~430 bản ghi CinC giả lập PPG (sạch/mạch yếu+sóng dội/cử động):
+                                          báo nhầm 9.4%, phát hiện rung nhĩ 84.4% (thuật toán cũ: 10–80% / 80–99%).
+                                          Người dùng duyệt mức ~10% / ~81%; 0.09 tốt hơn cả 2. */
 #define WL_PPG_MIN_BEATS       10      /* ít hơn -> PPG không tin cậy, không cảnh báo */
 
 typedef enum {

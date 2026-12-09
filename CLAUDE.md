@@ -30,6 +30,11 @@ Dự án nghiên cứu KHKT học sinh, **KHÔNG phải thiết bị y tế**. G
 - **HWCDC nhận:** bộ đệm RX mặc định 256 B → rớt byte khi máy tính gửi khối lớn (replay 18 KB). Đã đặt
   `Serial.setRxBufferSize(SERIAL_RX_BUF)` trước `Serial.begin`.
 - Core 3.x: `analogSetPinAttenuation` phải gọi SAU 1 lần `analogRead` trên chân đó; `timerBegin` đã tự chạy timer.
+- **PPG cổ tay (đo thật 09/12):** mạch rất yếu (~50–100 trên nền ~146000), sóng nhiều bướu, cổ tay cử động
+  gây bậc nền gấp ~20 lần mạch. `ppg_beats.c`: bỏ khối 1 s cử động, tìm nhịp 2 cách (đỉnh / sườn lên) giữ cách
+  đều hơn, cảnh báo theo CV bền (MAD) > 0.09. Lấy dữ liệu thô: lệnh Serial `PPG` rồi `PPGRAW`.
+  Dữ liệu thô của người dùng là dữ liệu sức khoẻ cá nhân – KHÔNG commit (repo công khai).
+- **Serial gửi khối lớn** (LOG): TxTimeout=0 nên đầy bộ đệm là rớt byte – phải chờ `availableForWrite()`.
 - **USB detect (GPIO10)** khi chạy pin: chưa đo được (người dùng báo rút sạc vẫn "Rút sạc để đo") – xem nhật ký
   dòng `DO tu choi: USB`.
 

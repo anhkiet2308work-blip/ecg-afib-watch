@@ -107,9 +107,10 @@ void test_ppg_72bpm_with_motion_artifact(void)
     ppg_beats_t r;
     TEST_ASSERT_EQUAL(1, ppg_beats_analyze(g_ir, 30 * FS, FS, g_work, &r));
     TEST_ASSERT_FLOAT_WITHIN(3.0f, 72.0f, r.hr_bpm);   /* cú cử động không được làm lệch nhịp tim */
-    TEST_ASSERT_TRUE(r.n_beats >= 30);
-    TEST_ASSERT_TRUE(r.ibi_cv < 0.15f);
-    TEST_ASSERT_EQUAL(0, wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats));
+    TEST_ASSERT_TRUE(r.art_s >= 1.0f && r.art_s <= 4.0f);   /* đoạn cử động bị bỏ, không bỏ quá nhiều */
+    TEST_ASSERT_TRUE(r.n_beats >= 22);                       /* ~28 s × 1.2 nhịp/s trừ phần bị bỏ */
+    TEST_ASSERT_TRUE(r.ibi_rcv < WL_PPG_ALERT_CV);
+    TEST_ASSERT_EQUAL(0, wl_ppg_alert(r.hr_bpm, r.ibi_rcv, r.n_beats));
 }
 
 void test_ppg_fast_110bpm_alerts(void)
@@ -125,8 +126,29 @@ void test_ppg_irregular_alerts(void)
     make_ppg(30 * FS, ibi_af, 0);
     ppg_beats_t r;
     TEST_ASSERT_EQUAL(1, ppg_beats_analyze(g_ir, 30 * FS, FS, g_work, &r));
-    TEST_ASSERT_TRUE(r.ibi_cv > 0.15f);
-    TEST_ASSERT_EQUAL(1, wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats));
+    TEST_ASSERT_TRUE(r.ibi_rcv > WL_PPG_ALERT_CV);
+    TEST_ASSERT_EQUAL(1, wl_ppg_alert(r.hr_bpm, r.ibi_rcv, r.n_beats));
+}
+
+/* Đo thật 09/12: mạch yếu, sóng dội (dicrotic) rõ -> thuật toán cũ đếm sóng dội thành nhịp, CV 0.28 -> báo nhầm */
+void test_ppg_weak_dicrotic_no_false_alert(void)
+{
+    const int n = 30 * FS;
+    for (int i = 0; i < n; i++) g_ir[i] = 147000.0f + 30.0f * sinf(2.0f * 3.14159f * 0.25f * i / FS) + 8.0f * rnd();
+    for (float tb = 0.5f; tb < 30.0f; tb += 0.70f) {
+        for (int i = 0; i < n; i++) {
+            float d = (float)i / FS - tb;
+            g_ir[i] -= 50.0f * expf(-(d * d) / (2 * 0.05f * 0.05f));
+            float d2 = d - 0.30f;
+            g_ir[i] -= 35.0f * expf(-(d2 * d2) / (2 * 0.06f * 0.06f));   /* sóng dội ~70% */
+        }
+    }
+    for (int i = 12 * FS; i < n; i++) g_ir[i] -= 450.0f;   /* cú cử động: nền tụt 1 bậc */
+    ppg_beats_t r;
+    TEST_ASSERT_EQUAL(1, ppg_beats_analyze(g_ir, n, FS, g_work, &r));
+    TEST_ASSERT_FLOAT_WITHIN(5.0f, 60.0f / 0.70f, r.hr_bpm);
+    TEST_ASSERT_TRUE(r.ibi_rcv < WL_PPG_ALERT_CV);
+    TEST_ASSERT_EQUAL(0, wl_ppg_alert(r.hr_bpm, r.ibi_rcv, r.n_beats));
 }
 
 void test_ppg_flat_signal_not_ok(void)
@@ -134,7 +156,7 @@ void test_ppg_flat_signal_not_ok(void)
     for (int i = 0; i < 30 * FS; i++) g_ir[i] = 100000.0f + 20.0f * rnd();
     ppg_beats_t r;
     ppg_beats_analyze(g_ir, 30 * FS, FS, g_work, &r);
-    TEST_ASSERT_EQUAL(0, wl_ppg_alert(r.hr_bpm, r.ibi_cv, r.n_beats) && r.ok && r.hr_bpm > 120.0f);
+    TEST_ASSERT_EQUAL(0, wl_ppg_alert(r.hr_bpm, r.ibi_rcv, r.n_beats) && r.ok && r.hr_bpm > 120.0f);
 }
 
 int main(void)
@@ -151,6 +173,7 @@ int main(void)
     RUN_TEST(test_ppg_72bpm_with_motion_artifact);
     RUN_TEST(test_ppg_fast_110bpm_alerts);
     RUN_TEST(test_ppg_irregular_alerts);
+    RUN_TEST(test_ppg_weak_dicrotic_no_false_alert);
     RUN_TEST(test_ppg_flat_signal_not_ok);
     return UNITY_END();
 }
